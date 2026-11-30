@@ -1,6 +1,8 @@
 // The tournament landing page. It reads the public facts of the next
-// tournament (or of /tournament/<id>) and takes sign-ups on a short form: the
-// parent's name and phone, and the children's names. Anyone may send one; the school reads it in
+// tournament (or of /tournament/<id>). Its Register button sends a family to
+// sign in with their phone and register in the portal. The short form (the
+// parent's name and phone, and the children's names) is still here behind
+// #register, for when the school wants sign-ups without an account. Anyone may send one; the school reads it in
 // the admin app and registers the children. Results and the way in on the day
 // stay in the portal.
 (function () {
@@ -29,8 +31,8 @@
       levels: { pawn: 'מתחילים', knight: 'בינוניים', queen: 'מתקדמים' },
       howTitle: 'איך זה עובד',
       steps: [
-        ['ממלאים טופס', 'שם ההורה, מספר טלפון ושמות הילדים שמשתתפים.'],
-        ['מקבלים אישור', 'ניצור איתכם קשר כדי לאשר את ההרשמה.'],
+        ['נכנסים עם הטלפון', 'מזינים את מספר הטלפון של ההורה ומקבלים קוד אימות ב-SMS.'],
+        ['רושמים את הילדים', 'באזור האישי בוחרים מי מהילדים משתתף.'],
         ['משחקים ב-Chess.com', 'לפני הטורניר נשלח לכם את הקישור להצטרפות.']
       ],
       detailsTitle: 'הפרטים',
@@ -96,8 +98,8 @@
       levels: { pawn: 'Beginners', knight: 'Intermediate', queen: 'Advanced' },
       howTitle: 'How it works',
       steps: [
-        ['Fill in the form', 'Your name, a phone number and the names of the children playing.'],
-        ['Get confirmed', "We'll get in touch to confirm the registration."],
+        ['Sign in with your phone', "Enter the parent's phone number and get a code by text message."],
+        ['Register the children', 'In your personal area, choose which of your children are playing.'],
         ['Play on Chess.com', "Before the tournament we'll send you the link to join."]
       ],
       detailsTitle: 'The details',
@@ -304,11 +306,11 @@
       el('bdi', {}, fact)
     ]).filter(Boolean));
 
-    // The button follows the tournament: the form, then the way in, then the
-    // results, which live in the portal.
+    // The button follows the tournament: registering, then the way in, then
+    // the results. All of it lives in the portal, behind the phone sign-in.
     const full = tour.spotsLeft === 0;
     $('tpRegister').hidden = false;
-    if (tour.registrationOpen && !full) setButton($('tpRegister'), copy.register, '#register');
+    if (tour.registrationOpen && !full) setButton($('tpRegister'), copy.register, PORTAL);
     else if (tour.status === 'finished') setButton($('tpRegister'), copy.seeResults, PORTAL);
     else if (tour.status === 'active') setButton($('tpRegister'), copy.goToTournament, PORTAL);
     else setButton($('tpRegister'), copy.registerClosed, '');
@@ -370,7 +372,7 @@
     cta.hidden = !(tour.registrationOpen && !full);
     $('tpCtaTitle').textContent = copy.ctaTitle;
     $('tpCtaSub').textContent = copy.ctaSub;
-    setButton($('tpRegister2'), copy.register, '#register');
+    setButton($('tpRegister2'), copy.register, PORTAL);
   }
 
   function render() {

@@ -7435,7 +7435,7 @@
       setContactStatus('info', getContactText().statusInfo);
       hideAuthProcess();
       closeSettings();
-      closeLogin();
+      closeLogin({ stay: true });
 
       const form = document.getElementById('contactForm');
       if (form) {
@@ -7708,7 +7708,24 @@
       }, 80);
     }
 
+    // A family sent here by the tournament page to sign in: closing the
+    // window without signing in takes them back to that page.
+    let tournamentReturnPath = '';
+    function tournamentPageCameFrom() {
+      try {
+        const from = new URL(document.referrer);
+        if (from.origin === window.location.origin && /^\/tournament(\/trn_[\w-]+)?\/?$/.test(from.pathname)) return from.pathname;
+      } catch (error) {}
+      return '/tournament';
+    }
+
     function closeLogin(options = {}) {
+      const returnPath = tournamentReturnPath;
+      tournamentReturnPath = '';
+      if (returnPath && !currentAuthUser && options.stay !== true) {
+        window.location.assign(returnPath);
+        return;
+      }
       const resetForm = options.resetForm !== false;
       clearTimeout(loginSuccessTimer);
       loginSuccessTimer = null;
@@ -8388,7 +8405,10 @@
       window.PortalTournaments?.reveal();
     }
     restoreAuthSession().then(function() {
-      if (arrivedToRegister && !currentAuthUser) openLogin();
+      if (arrivedToRegister && !currentAuthUser) {
+        openLogin();
+        tournamentReturnPath = tournamentPageCameFrom();
+      }
     });
 
     function revealPage() {
