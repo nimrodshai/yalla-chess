@@ -36,8 +36,6 @@
       detailsTitle: 'הפרטים',
       date: 'תאריך',
       time: 'שעת התחלה',
-      localTime: (clock, israel) => `${clock} לפי השעון שלכם (${israel} בישראל)`,
-      localShort: 'לפי השעון שלכם',
       where: 'איפה',
       whereValue: 'Chess.com (אונליין)',
       timeControl: 'קצב משחק',
@@ -103,8 +101,6 @@
       detailsTitle: 'The details',
       date: 'Date',
       time: 'Start time',
-      localTime: (clock, israel) => `${clock} your time (${israel} in Israel)`,
-      localShort: 'your time',
       where: 'Where',
       whereValue: 'Chess.com (online)',
       timeControl: 'Time control',
@@ -165,17 +161,13 @@
     return node;
   }
 
-  // Dates and times are shown in the visitor's own time zone: 19:00 in Israel
-  // is 12:00 in New York. zone asks for another one, such as the school's.
-  function format(iso, options, zone) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { ...(zone ? { timeZone: zone } : {}), ...options }).format(new Date(iso));
-    } catch (error) {
-      return new Intl.DateTimeFormat(locale(), options).format(new Date(iso));
-    }
+  // Dates and times are shown in the visitor's own time zone, with no other
+  // zone beside them: 19:00 in Israel reads 12:00 in New York.
+  function format(iso, options) {
+    return new Intl.DateTimeFormat(locale(), options).format(new Date(iso));
   }
 
-  const clockOf = (iso, zone) => format(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, zone);
+  const clockOf = (iso) => format(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   // "Winter Open 2026" sets the year in gold under the name. A name without a
   // year gets the day of the tournament there instead.
@@ -299,9 +291,8 @@
     $('tpTitleGold').textContent = gold;
     $('tpLead').textContent = copy.lead;
 
-    const abroad = clockOf(tour.startsAt) !== clockOf(tour.startsAt, state.data.timezone);
     const facts = [
-      `${format(tour.startsAt, { weekday: 'short', day: 'numeric', month: 'short' })} · ${clockOf(tour.startsAt)}${abroad ? ` (${copy.localShort})` : ''}`,
+      `${format(tour.startsAt, { weekday: 'short', day: 'numeric', month: 'short' })} · ${clockOf(tour.startsAt)}`,
       copy.online
     ];
     $('tpFacts').replaceChildren(...facts.flatMap((fact, index) => [
@@ -354,7 +345,7 @@
     $('how').hidden = false;
 
     const rows = [[copy.date, format(tour.startsAt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })]];
-    rows.push([copy.time, abroad ? copy.localTime(clockOf(tour.startsAt), clockOf(tour.startsAt, state.data.timezone)) : clockOf(tour.startsAt)]);
+    rows.push([copy.time, clockOf(tour.startsAt)]);
     rows.push([copy.where, copy.whereValue]);
     const control = /^(\d+)\s*\+\s*(\d+)$/.exec(tour.timeControl || '');
     if (tour.timeControl) rows.push([copy.timeControl, control ? `${tour.timeControl} · ${copy.timeControlValue(control[1], Number(control[2]))}` : tour.timeControl]);
