@@ -349,19 +349,6 @@ body { overflow-x: hidden; }
 .tp-rules-text a { color: var(--gold-dark); }
 .tp-rules-text hr { border: 0; border-top: 1px solid #efe7d8; }
 
-.tp-fair h3 {
-  margin: 0 0 6px;
-  color: var(--charcoal);
-  font-size: 19px;
-  font-weight: 800;
-}
-
-.tp-rules-text + .tp-fair {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid #efe7d8;
-}
-
 /* closing call */
 
 .tp-cta {
@@ -468,37 +455,46 @@ body { overflow-x: hidden; }
 
 .tp-input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201, 168, 76, 0.2); }
 .tp-input::placeholder { color: #b3aa9c; }
-#tpPhone { margin-bottom: 18px; text-align: left; }
+.tp-field { margin-bottom: 18px; }
+#tpPhone { text-align: left; }
+
+.tp-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.tp-count .tp-label { margin: 0; }
+
+.tp-stepper { display: flex; align-items: center; gap: 6px; flex: none; }
+
+.tp-step {
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--charcoal);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-step:hover:not(:disabled) { border-color: var(--gold); }
+.tp-step:disabled { opacity: .35; cursor: default; }
+
+.tp-count-value {
+  min-width: 34px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 
 .tp-children { display: flex; flex-direction: column; gap: 10px; }
-.tp-child { display: flex; gap: 8px; }
-
-.tp-remove {
-  flex: none;
-  width: 50px;
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 22px;
-  cursor: pointer;
-}
-
-.tp-remove:hover { border-color: var(--gold); color: var(--charcoal); }
-
-.tp-add {
-  align-self: flex-start;
-  margin-top: 10px;
-  padding: 6px 2px;
-  border: 0;
-  background: none;
-  color: var(--gold-dark);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.tp-add:hover { text-decoration: underline; }
 
 .tp-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 

@@ -1,6 +1,6 @@
 // The tournament landing page. It reads the public facts of the next
-// tournament (or of /tournament/<id>) and takes sign-ups on a short form: a
-// phone and the children's names. Anyone may send one; the school reads it in
+// tournament (or of /tournament/<id>) and takes sign-ups on a short form: the
+// parent's name and phone, and the children's names. Anyone may send one; the school reads it in
 // the admin app and registers the children. Results and the way in on the day
 // stay in the portal.
 (function () {
@@ -29,7 +29,7 @@
       levels: { pawn: 'מתחילים', knight: 'בינוניים', queen: 'מתקדמים' },
       howTitle: 'איך זה עובד',
       steps: [
-        ['ממלאים טופס', 'מספר טלפון ושמות הילדים שמשתתפים.'],
+        ['ממלאים טופס', 'שם ההורה, מספר טלפון ושמות הילדים שמשתתפים.'],
         ['מקבלים אישור', 'ניצור איתכם קשר כדי לאשר את ההרשמה.'],
         ['משחקים ב-Chess.com', 'לפני הטורניר נשלח לכם את הקישור להצטרפות.']
       ],
@@ -44,27 +44,29 @@
       closesAt: 'ההרשמה נסגרת',
       spotsLeft: 'מקומות פנויים',
       rulesTitle: 'כללי הטורניר',
-      fairPlayTitle: 'משחק הוגן',
-      fairPlay: 'הטורניר שייך לילדים. כל ילד משחק את המשחקים שלו בעצמו, בלי עזרה מהורים, מאחים או מכל אחד אחר, ובלי מנועי שחמט או אפליקציות שמציעות מסעים. ההורים מוזמנים לעודד מהצד, אחרי כל ניצחון ואחרי כל הפסד.',
       ctaTitle: 'מוכנים לשחק?',
       ctaSub: 'ההרשמה לוקחת דקה.',
       form: {
         title: 'הרשמה לטורניר',
-        sub: 'השאירו מספר טלפון ואת שמות הילדים שמשתתפים. ניצור איתכם קשר כדי לאשר את ההרשמה.',
+        sub: 'כתבו את השם והטלפון שלכם ואת שמות הילדים שמשתתפים. ניצור איתכם קשר כדי לאשר את ההרשמה.',
+        name: 'שם ההורה',
+        nameHint: 'שם מלא',
         phone: 'טלפון של ההורה',
         phoneHint: '050-123-4567',
+        count: 'כמה ילדים נרשמים?',
+        fewer: 'ילד אחד פחות',
+        more: 'ילד נוסף',
         children: 'שמות הילדים המשתתפים',
-        childHint: 'שם מלא',
-        addChild: '+ ילד נוסף',
-        removeChild: 'הסרה',
+        childHint: (n, of) => (of === 1 ? 'שם מלא' : `שם מלא של ילד ${n}`),
         submit: 'שליחה',
         sending: 'שולחים…',
         close: 'סגירה',
         doneTitle: 'קיבלנו, תודה!',
         doneBody: 'נחזור אליכם בקרוב כדי לאשר את ההרשמה.',
         errors: {
+          name: 'צריך לכתוב את שם ההורה.',
           phone: 'מספר הטלפון לא נראה תקין.',
-          children: 'צריך לכתוב שם של לפחות ילד אחד.',
+          children: 'צריך לכתוב את השם של כל ילד שנרשם.',
           too_many: 'אפשר לרשום עד 6 ילדים בטופס אחד.',
           closed: 'ההרשמה כבר נסגרה.',
           full: 'כל המקומות כבר נתפסו.',
@@ -94,7 +96,7 @@
       levels: { pawn: 'Beginners', knight: 'Intermediate', queen: 'Advanced' },
       howTitle: 'How it works',
       steps: [
-        ['Fill in the form', 'A phone number and the names of the children playing.'],
+        ['Fill in the form', 'Your name, a phone number and the names of the children playing.'],
         ['Get confirmed', "We'll get in touch to confirm the registration."],
         ['Play on Chess.com', "Before the tournament we'll send you the link to join."]
       ],
@@ -109,27 +111,29 @@
       closesAt: 'Registration closes',
       spotsLeft: 'Spots left',
       rulesTitle: 'Rules',
-      fairPlayTitle: 'Fair play',
-      fairPlay: 'The tournament belongs to the kids. Every child plays their own games, without help from parents, siblings or anyone else, and without chess engines or apps that suggest moves. Parents are welcome to cheer from the side, after every win and every loss.',
       ctaTitle: 'Ready to play?',
       ctaSub: 'Registering takes a minute.',
       form: {
         title: 'Register for the tournament',
-        sub: "Leave a phone number and the names of the children who are playing. We'll get in touch to confirm.",
+        sub: "Write your name and phone and the names of the children who are playing. We'll get in touch to confirm.",
+        name: "Parent's name",
+        nameHint: 'Full name',
         phone: "Parent's phone",
         phoneHint: '+1 202 555 0188',
+        count: 'How many children are you registering?',
+        fewer: 'One child fewer',
+        more: 'One more child',
         children: 'Names of the children playing',
-        childHint: 'Full name',
-        addChild: '+ Another child',
-        removeChild: 'Remove',
+        childHint: (n, of) => (of === 1 ? 'Full name' : `Child ${n}'s full name`),
         submit: 'Send',
         sending: 'Sending…',
         close: 'Close',
         doneTitle: 'Got it, thank you!',
         doneBody: "We'll be in touch soon to confirm the registration.",
         errors: {
+          name: "Please write the parent's name.",
           phone: "That phone number doesn't look right.",
-          children: "Please write at least one child's name.",
+          children: 'Please write the name of every child you are registering.',
           too_many: 'You can register up to 6 children in one form.',
           closed: 'Registration has already closed.',
           full: 'All the spots are taken.',
@@ -356,16 +360,11 @@
     $('tpDetailsTitle').textContent = copy.detailsTitle;
     $('tpDetails').replaceChildren(...rows.map(([term, value]) => el('div', {}, el('dt', {}, term), el('dd', {}, el('bdi', {}, value)))));
 
-    // The school's rules for this tournament, then the same fair-play rule
-    // for every tournament: the child plays, nobody plays for them.
-    $('rules').hidden = false;
+    // The school's rules for this tournament, in its own words. With no
+    // rules written the section stays off the page.
+    $('rules').hidden = !rules;
     $('tpRulesTitle').textContent = copy.rulesTitle;
-    $('tpRules').replaceChildren(...[
-      rules ? el('div', { class: 'tp-rules-text' }, markdown(keepPrefix(rules))) : null,
-      el('div', { class: 'tp-fair' },
-        el('h3', {}, copy.fairPlayTitle),
-        el('p', {}, keepPrefix(copy.fairPlay)))
-    ].filter(Boolean));
+    $('tpRules').replaceChildren(...(rules ? [el('div', { class: 'tp-rules-text' }, markdown(keepPrefix(rules)))] : []));
 
     const cta = $('tpRegister2').closest('.tp-section');
     cta.hidden = !(tour.registrationOpen && !full);
@@ -410,23 +409,41 @@
   // ------------------------------------------------------------ the form
 
   const MAX_CHILDREN = 6;
-  const form = { open: false, busy: false, done: false, phone: '', children: [''], error: '' };
+  const form = { open: false, busy: false, done: false, name: '', phone: '', children: [''], error: '' };
 
   function childRow(index) {
     const f = t().form;
     const field = el('input', {
       type: 'text', class: 'tp-input', id: `tpChild${index}`, autocomplete: 'off', maxlength: 60,
-      placeholder: f.childHint, 'aria-label': `${f.children} ${index + 1}`
+      placeholder: f.childHint(index + 1, form.children.length), 'aria-label': `${f.children} ${index + 1}`
     });
     field.value = form.children[index];
     field.addEventListener('input', () => { form.children[index] = field.value; });
-    const remove = index ? el('button', { type: 'button', class: 'tp-remove', 'aria-label': `${f.removeChild} ${index + 1}`, title: f.removeChild }, '×') : null;
-    remove?.addEventListener('click', () => {
-      form.children.splice(index, 1);
-      renderForm();
-      $(`tpChild${Math.min(index, form.children.length - 1)}`)?.focus();
-    });
-    return el('div', { class: 'tp-child' }, field, remove);
+    return field;
+  }
+
+  // How many children, and a name field for each. Taking one away drops the
+  // last field, so a name already typed above it stays.
+  function countRow() {
+    const f = t().form;
+    const count = form.children.length;
+    const step = (label, sign, by, off) => {
+      const button = el('button', { type: 'button', class: 'tp-step', 'aria-label': label, title: label }, sign);
+      button.disabled = off;
+      button.addEventListener('click', () => {
+        if (by > 0) form.children.push('');
+        else form.children.pop();
+        renderForm();
+        $(by > 0 ? `tpChild${form.children.length - 1}` : 'tpCount')?.focus();
+      });
+      return button;
+    };
+    return el('div', { class: 'tp-count' },
+      el('span', { class: 'tp-label', id: 'tpCountLabel' }, f.count),
+      el('div', { class: 'tp-stepper', role: 'group', 'aria-labelledby': 'tpCountLabel' },
+        step(f.fewer, '−', -1, count <= 1),
+        el('output', { class: 'tp-count-value', id: 'tpCount', tabindex: '-1', 'aria-live': 'polite' }, String(count)),
+        step(f.more, '+', 1, count >= MAX_CHILDREN)));
   }
 
   function renderForm() {
@@ -440,26 +457,27 @@
       close.focus();
       return;
     }
+    const name = el('input', {
+      type: 'text', class: 'tp-input tp-field', id: 'tpName', name: 'name', autocomplete: 'name',
+      required: 'required', maxlength: 60, placeholder: f.nameHint
+    });
+    name.value = form.name;
+    name.addEventListener('input', () => { form.name = name.value; });
     const phone = el('input', {
-      type: 'tel', class: 'tp-input', id: 'tpPhone', name: 'phone', dir: 'ltr', inputmode: 'tel', autocomplete: 'tel',
+      type: 'tel', class: 'tp-input tp-field', id: 'tpPhone', name: 'phone', dir: 'ltr', inputmode: 'tel', autocomplete: 'tel',
       required: 'required', maxlength: 30, placeholder: f.phoneHint
     });
     phone.value = form.phone;
     phone.addEventListener('input', () => { form.phone = phone.value; });
-    const add = form.children.length < MAX_CHILDREN ? el('button', { type: 'button', class: 'tp-add' }, f.addChild) : null;
-    add?.addEventListener('click', () => {
-      form.children.push('');
-      renderForm();
-      $(`tpChild${form.children.length - 1}`)?.focus();
-    });
     const submit = el('button', { type: 'submit', class: 'tp-btn tp-btn-gold tp-btn-wide', 'aria-busy': form.busy ? 'true' : null }, form.busy ? f.sending : f.submit);
     submit.disabled = form.busy;
     body.replaceChildren(...[
       el('p', { class: 'tp-form-sub' }, f.sub),
+      el('label', { class: 'tp-label', for: 'tpName' }, f.name), name,
       el('label', { class: 'tp-label', for: 'tpPhone' }, f.phone), phone,
+      countRow(),
       el('p', { class: 'tp-label', id: 'tpChildrenLabel' }, f.children),
       el('div', { class: 'tp-children', role: 'group', 'aria-labelledby': 'tpChildrenLabel' }, form.children.map((_, index) => childRow(index))),
-      add,
       // Not for people: a bot that fills every field fills this one too.
       el('input', { type: 'text', name: 'website', class: 'tp-trap', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' }),
       form.error ? el('p', { class: 'tp-error', role: 'alert' }, form.error) : null,
@@ -471,11 +489,11 @@
     const tour = state.data?.tournament;
     if (!tour?.registrationOpen) return;
     event?.preventDefault();
-    if (form.done) Object.assign(form, { done: false, phone: '', children: [''], error: '' });
+    if (form.done) Object.assign(form, { done: false, name: '', phone: '', children: [''], error: '' });
     renderForm();
     const dialog = $('tpForm');
     if (!dialog.open) dialog.showModal();
-    $('tpPhone')?.focus();
+    $('tpName')?.focus();
   }
 
   function closeForm() {
@@ -488,7 +506,11 @@
     if (form.busy) return;
     const f = t().form;
     const children = form.children.map((name) => name.trim()).filter(Boolean);
-    form.error = !form.phone.trim() ? f.errors.phone : !children.length ? f.errors.children : '';
+    // Every child counted needs a name: three children and two names is a
+    // family we would have to call to ask who the third one is.
+    form.error = !form.name.trim() ? f.errors.name
+      : !form.phone.trim() ? f.errors.phone
+        : children.length < form.children.length ? f.errors.children : '';
     if (form.error) { renderForm(); return; }
     form.busy = true;
     renderForm();
@@ -496,7 +518,7 @@
       const response = await fetch(`/api/public/tournament/${encodeURIComponent(state.data.tournament.id)}/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ phone: form.phone, children, website: $('tpFormBody').querySelector('.tp-trap')?.value || '' })
+        body: JSON.stringify({ parentName: form.name.trim(), phone: form.phone, children, website: $('tpFormBody').querySelector('.tp-trap')?.value || '' })
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || 'other');

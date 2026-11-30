@@ -347,14 +347,15 @@ describe('tournaments', () => {
     const signup = (body) => server.fetch(`/api/public/tournament/${tournament.id}/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const error = async (body) => { const response = await signup(body); return [response.status, (await response.json()).error]; };
 
-    assert.deepEqual(await error({ phone: '123', children: ['Ori'] }), [400, 'phone']);
-    assert.deepEqual(await error({ phone: '052-111-0001', children: ['  ', ''] }), [400, 'children']);
-    assert.deepEqual(await error({ phone: '052-111-0001', children: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), [400, 'too_many']);
+    assert.deepEqual(await error({ parentName: 'Dana', phone: '123', children: ['Ori'] }), [400, 'phone']);
+    assert.deepEqual(await error({ parentName: '  ', phone: '052-111-0001', children: ['Ori'] }), [400, 'name']);
+    assert.deepEqual(await error({ parentName: 'Dana', phone: '052-111-0001', children: ['  ', ''] }), [400, 'children']);
+    assert.deepEqual(await error({ parentName: 'Dana', phone: '052-111-0001', children: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), [400, 'too_many']);
 
     // A stranger, typed the Israeli way, and a parent we know, twice.
-    assert.equal((await signup({ phone: '054 777 8899', children: ['Ori Ben David', 'Maya Ben David'] })).status, 200);
-    assert.equal((await signup({ phone: PARENT, children: ['Noa Levi'] })).status, 200);
-    assert.equal((await signup({ phone: PARENT.replace('+972', '0'), children: ['noa levi', 'Tom Levi'] })).status, 200);
+    assert.equal((await signup({ parentName: ' Dana  Ben David ', phone: '054 777 8899', children: ['Ori Ben David', 'Maya Ben David'] })).status, 200);
+    assert.equal((await signup({ parentName: 'Rina Levi', phone: PARENT, children: ['Noa Levi'] })).status, 200);
+    assert.equal((await signup({ parentName: 'Rina Levi', phone: PARENT.replace('+972', '0'), children: ['noa levi', 'Tom Levi'] })).status, 200);
     // A bot fills the hidden field; it is told it worked and nothing is kept.
     assert.equal((await signup({ phone: '0541231234', children: ['Spam'], website: 'http://spam.example' })).status, 200);
 
@@ -362,6 +363,7 @@ describe('tournaments', () => {
     assert.equal(detail.signups.length, 2);
     const stranger = detail.signups.find((row) => row.phone === '+972547778899');
     assert.deepEqual(stranger.children, ['Ori Ben David', 'Maya Ben David']);
+    assert.equal(stranger.parentName, 'Dana Ben David');
     assert.deepEqual(stranger.family, []);
     const known = detail.signups.find((row) => row.phone === PARENT);
     assert.deepEqual(known.children, ['Noa Levi', 'Tom Levi'], 'one sign-up per phone, no repeated names');
@@ -381,6 +383,7 @@ describe('tournaments', () => {
     assert.equal(mine.length, 5);
     assert.equal(pick('signup', 'Ori Ben David').status, 'handled');
     assert.equal(pick('signup', 'Ori Ben David').phone, '+972547778899');
+    assert.equal(pick('signup', 'Ori Ben David').parentName, 'Dana Ben David', 'the name the parent wrote');
     assert.equal(pick('signup', 'Noa Levi').studentId, kids.noa.id, 'a name on the form links to the family\'s student');
     assert.equal(pick('signup', 'Noa Levi').status, 'new');
     assert.equal(pick('registration', 'Noa Levi').status, 'confirmed');
@@ -393,13 +396,21 @@ describe('tournaments', () => {
   });
 
   it('refuses the form for a draft or a closed tournament', async () => {
-    const send = (id) => server.fetch(`/api/public/tournament/${id}/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '0547778899', children: ['Ori'] }) });
+    const send = (id) => server.fetch(`/api/public/tournament/${id}/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parentName: 'Dana', phone: '0547778899', children: ['Ori'] }) });
     const draft = await newTournament({ status: 'draft' });
     assert.equal((await send(draft.id)).status, 404);
     const closed = await newTournament({ status: 'closed' });
     const response = await send(closed.id);
     assert.equal(response.status, 409);
     assert.equal((await response.json()).error, 'closed');
+  });
+
+  it('takes the form for a tournament set to active before its day', async () => {
+    const active = await newTournament({ status: 'active', startDate: '2098-03-01' });
+    const page = await (await server.fetch(`/api/public/tournament?id=${active.id}`)).json();
+    assert.equal(page.tournament.registrationOpen, true);
+    const response = await server.fetch(`/api/public/tournament/${active.id}/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parentName: 'Dana', phone: '0547778899', children: ['Ori'] }) });
+    assert.equal(response.status, 200);
   });
 
   it('keeps the school\'s screens away from families', async () => {

@@ -396,6 +396,7 @@
     const setStatus = (row, status) => run(() => api(`/tournaments/${tournament.id}/signups/${row.id}`, { method: 'PATCH', body: { status } }), t('saved'));
     const rows = sorted.map((row) => h('tr', { class: row.status === 'new' ? '' : 'tour-row-off' },
       h('td', { class: 'small' }, fmtDateTime(row.createdAt, window.SETTINGS.businessTimezone)),
+      h('td', null, row.parentName || ''),
       h('td', { dir: 'ltr' }, h('a', { href: `tel:${row.phone}` }, row.phone)),
       h('td', null, row.children.join(', ')),
       h('td', { class: 'small' }, row.family.length
@@ -410,7 +411,7 @@
     ));
     return card(t('tourSignups'), signups.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
       h('thead', null, h('tr', null,
-        h('th', null, t('tourWhen')), h('th', null, t('phone')), h('th', null, t('tourSignupChildren')),
+        h('th', null, t('tourWhen')), h('th', null, t('tourEntriesParent')), h('th', null, t('phone')), h('th', null, t('tourSignupChildren')),
         h('th', null, t('tourSignupFamily')), h('th', null, t('status')), h('th', null, ''))),
       h('tbody', null, rows))) : empty(t('tourNoSignups')), { count: signups.filter((row) => row.status === 'new').length, sub: t('tourSignupsSub') });
   }
