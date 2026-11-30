@@ -188,6 +188,63 @@
   // Hebrew "ב-Chess.com" must not break after the hyphen.
   const keepPrefix = (value) => String(value).replace(/(^|[\s(])([בלמהוכש])-(?=[A-Za-z0-9])/g, '$1$2\u2011');
 
+  // A pawn typed into a text shows as our own blue pawn, not the system's emoji.
+  const withPawns = (text) => String(text).split(/♟️?/).flatMap((part, index) => (
+    index ? [el('img', { class: 'tp-pawn', src: '/tournament/art/pawn.svg', alt: '♟' }), part] : [part]
+  ));
+
+  // The rules are written in a little Markdown: headings, bold, italics,
+  // links, lists and a dividing line. It is all built as nodes, so nothing
+  // typed into the rules can run as HTML.
+  function inlineMarkdown(text) {
+    const nodes = [];
+    let last = 0;
+    for (const match of text.matchAll(/\*\*(?!\s)(.+?)\*\*|\*(?!\s)(.+?)\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+      nodes.push(...withPawns(text.slice(last, match.index)));
+      if (match[1] !== undefined) nodes.push(el('strong', {}, inlineMarkdown(match[1])));
+      else if (match[2] !== undefined) nodes.push(el('em', {}, inlineMarkdown(match[2])));
+      else nodes.push(el('a', { href: match[4], target: '_blank', rel: 'noopener' }, match[3]));
+      last = match.index + match[0].length;
+    }
+    nodes.push(...withPawns(text.slice(last)));
+    return nodes;
+  }
+
+  function markdown(source) {
+    const blocks = [];
+    let lines = [];
+    let list = null;
+    // A line break inside a paragraph is kept, as the rules were typed.
+    const endParagraph = () => {
+      if (lines.length) blocks.push(el('p', {}, lines.flatMap((line, index) => (index ? [el('br'), ...inlineMarkdown(line)] : inlineMarkdown(line)))));
+      lines = [];
+    };
+    for (const raw of String(source).split(/\r?\n/)) {
+      const line = raw.trim();
+      const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+      const item = /^(?:[-*•]|(\d+)[.)])\s+(.+)$/.exec(line);
+      if (!item) list = null;
+      if (!line) endParagraph();
+      else if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) { endParagraph(); blocks.push(el('hr')); }
+      else if (heading) {
+        // The section has its own h2, so the rules' headings start under it.
+        endParagraph();
+        blocks.push(el(`h${Math.min(heading[1].length + 2, 5)}`, {}, inlineMarkdown(heading[2].replace(/\s+#+$/, ''))));
+      } else if (item) {
+        endParagraph();
+        const tag = item[1] ? 'ol' : 'ul';
+        if (!list || list.localName !== tag) {
+          // A numbered list broken by a blank line carries on from its number.
+          list = el(tag, { start: item[1] && item[1] !== '1' ? item[1] : null });
+          blocks.push(list);
+        }
+        list.append(el('li', {}, inlineMarkdown(item[2])));
+      } else lines.push(line);
+    }
+    endParagraph();
+    return blocks;
+  }
+
   function setButton(node, label, href) {
     node.textContent = label;
     if (href) {
@@ -238,7 +295,7 @@
     badge.hidden = false;
     badge.textContent = tour.registrationOpen ? copy.badge.open : (copy.badge[tour.status] || copy.badge.closed);
     badge.classList.toggle('is-quiet', !tour.registrationOpen);
-    $('tpTitle').textContent = title;
+    $('tpTitle').replaceChildren(...withPawns(title));
     $('tpTitleGold').textContent = gold;
     $('tpLead').textContent = copy.lead;
 
@@ -313,7 +370,7 @@
     $('rules').hidden = false;
     $('tpRulesTitle').textContent = copy.rulesTitle;
     $('tpRules').replaceChildren(...[
-      rules ? el('p', { class: 'tp-rules-text' }, keepPrefix(rules)) : null,
+      rules ? el('div', { class: 'tp-rules-text' }, markdown(keepPrefix(rules))) : null,
       el('div', { class: 'tp-fair' },
         el('h3', {}, copy.fairPlayTitle),
         el('p', {}, keepPrefix(copy.fairPlay)))

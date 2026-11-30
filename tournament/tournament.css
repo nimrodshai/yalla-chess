@@ -131,6 +131,16 @@ body { overflow-x: hidden; }
 }
 
 .tp-title > span { display: block; }
+/* The pawn in a tournament's name: sized by the text, so the title can be
+   measured before the image loads. */
+.tp-pawn {
+  display: inline-block;
+  width: .6em;
+  height: .8em;
+  max-width: none;
+  margin: 0 .06em;
+  vertical-align: -.04em;
+}
 .tp-gold { color: var(--gold); }
 .tp-gold:empty { display: none; }
 
@@ -320,7 +330,24 @@ body { overflow-x: hidden; }
 }
 
 .tp-rules p { margin: 0; }
-.tp-rules-text { white-space: pre-line; }
+
+/* The rules are written in Markdown. */
+.tp-rules .tp-rules-text > * { margin: 0; }
+.tp-rules .tp-rules-text > * + * { margin-top: 14px; }
+.tp-rules-text h3, .tp-rules-text h4, .tp-rules-text h5 {
+  color: var(--charcoal);
+  font-weight: 800;
+  line-height: 1.3;
+}
+.tp-rules-text h3 { font-size: 21px; }
+.tp-rules-text h4 { font-size: 19px; }
+.tp-rules-text h5 { font-size: 17px; }
+.tp-rules .tp-rules-text > * + :is(h3, h4, h5) { margin-top: 22px; }
+.tp-rules-text strong { color: var(--charcoal); font-weight: 700; }
+.tp-rules-text ul, .tp-rules-text ol { padding-inline-start: 1.4em; }
+.tp-rules-text li + li { margin-top: 6px; }
+.tp-rules-text a { color: var(--gold-dark); }
+.tp-rules-text hr { border: 0; border-top: 1px solid #efe7d8; }
 
 .tp-fair h3 {
   margin: 0 0 6px;
