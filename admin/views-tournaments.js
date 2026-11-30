@@ -127,7 +127,7 @@
   }
 
   // ------------------------------------------------------------- the form
-  function divisionEditor(divisions) {
+  function divisionEditor(divisions, onChange = () => {}) {
     const list = h('div', { class: 'tour-divisions' });
     const number = (key, value, label, max) => h('input', { type: 'number', min: 0, max, value: value ?? '', 'data-key': key, placeholder: label, 'aria-label': label, inputmode: 'numeric' });
     const addRow = (division = {}) => {
@@ -135,7 +135,7 @@
         h('div', { class: 'tour-division-names' },
           h('input', { type: 'text', value: division.name || '', 'data-key': 'name', placeholder: t('tourDivisionName'), 'aria-label': t('tourDivisionName'), maxlength: 80 }),
           h('input', { type: 'text', value: division.nameEn || '', 'data-key': 'nameEn', placeholder: t('tourNameEn'), 'aria-label': t('tourNameEn'), maxlength: 80, dir: 'ltr' }),
-          h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => row.remove() }, t('delete'))),
+          h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => { row.remove(); onChange(); } }, t('delete'))),
         h('div', { class: 'tour-division-ranges' },
           number('minAge', division.minAge, t('tourMinAge'), 120),
           number('maxAge', division.maxAge, t('tourMaxAge'), 120),
@@ -150,7 +150,7 @@
       h('label', null, t('tourDivisions')),
       h('div', { class: 'hint' }, t('tourDivisionsHint')),
       list,
-      h('button', { class: 'btn btn-sm', type: 'button', style: { justifySelf: 'start' }, onclick: () => addRow() }, `+ ${t('tourAddDivision')}`));
+      h('button', { class: 'btn btn-sm', type: 'button', style: { justifySelf: 'start' }, onclick: () => { addRow(); onChange(); } }, `+ ${t('tourAddDivision')}`));
     const read = () => [...list.querySelectorAll('.tour-division')].map((row) => {
       const entry = { id: row.dataset.id };
       for (const control of row.querySelectorAll('[data-key]')) entry[control.dataset.key] = control.value.trim();
@@ -159,13 +159,36 @@
     return { node, read };
   }
 
+  // What is typed into the form is kept in this browser as it is typed, so a
+  // tap outside the dialog does not lose it: opening the form again picks it
+  // up. Saving or Cancel drops it, and it is forgotten after an hour.
+  const DRAFT_TTL_MS = 60 * 60 * 1000;
+  const draftKey = (tournament) => `yallaChessTournamentDraft.${tournament?.id || 'new'}`;
+  const readDraft = (key) => {
+    try {
+      const draft = JSON.parse(localStorage.getItem(key) || 'null');
+      if (draft && Date.now() - draft.savedAt < DRAFT_TTL_MS) return draft;
+      localStorage.removeItem(key);
+    } catch (error) { /* ignore */ }
+    return null;
+  };
+  const writeDraft = (key, values) => {
+    try { localStorage.setItem(key, JSON.stringify({ values, savedAt: Date.now() })); } catch (error) { /* ignore */ }
+  };
+  const dropDraft = (key) => {
+    try { localStorage.removeItem(key); } catch (error) { /* ignore */ }
+  };
+
   function tournamentForm(detail, onSaved) {
     const tournament = detail?.tournament || null;
+    const key = draftKey(tournament);
+    const draft = readDraft(key);
     modal({
       title: tournament ? t('tourEdit') : t('tourNew'),
       body: (dialog) => {
         // A new tournament starts with the three levels the landing page shows.
-        const divisions = divisionEditor(detail?.divisions || DEFAULT_DIVISIONS);
+        const keepDraft = () => { if (form.isConnected) writeDraft(key, { ...formValues(form), divisions: divisions.read() }); };
+        const divisions = divisionEditor(draft?.values.divisions || detail?.divisions || DEFAULT_DIVISIONS, keepDraft);
         const pair = (...children) => h('div', { class: 'tour-pair' }, children);
         const form = h('form', { class: 'form' },
           field(t('tourName'), input('name', tournament?.name || '', { required: true, maxlength: 120, placeholder: 'YALLA CHESS CUP #1' })),
@@ -189,9 +212,24 @@
           field(t('tourRules'), textarea('rules', tournament?.rules || '', { rows: 3 })),
           field(t('tourRulesEn'), textarea('rulesEn', tournament?.rulesEn || '', { rows: 3, dir: 'ltr' })),
           h('div', { class: 'form-actions' },
-            h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
+            h('button', { class: 'btn', type: 'button', onclick: () => { dropDraft(key); dialog.close(); } }, t('cancel')),
             h('button', { class: 'btn btn-primary', type: 'submit' }, t('save')))
         );
+        if (draft) {
+          for (const [name, value] of Object.entries(draft.values)) {
+            if (form.elements[name]) form.elements[name].value = value ?? '';
+          }
+          form.prepend(h('div', { class: 'row-between draft-note' },
+            h('span', null, t('draftRestored')),
+            h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => {
+              dropDraft(key);
+              dialog.close();
+              tournamentForm(detail, onSaved);
+            } }, t('draftStartOver'))
+          ));
+        }
+        form.addEventListener('input', keepDraft);
+        form.addEventListener('change', keepDraft);
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
           form.querySelector('.form-error')?.remove();
@@ -200,6 +238,7 @@
             const saved = tournament
               ? await api(`/tournaments/${tournament.id}`, { method: 'PATCH', body })
               : await api('/tournaments', { method: 'POST', body });
+            dropDraft(key);
             toast(t('saved'), 'success');
             dialog.close();
             onSaved(saved.tournament);
@@ -276,6 +315,8 @@
 
   function paymentCell(row) {
     if (row.status === 'cancelled') return h('span', { class: 'muted' }, '—');
+    // A free tournament has no price to show.
+    if (!row.feeAmount && row.paymentMethod !== 'waived') return h('span', { class: 'muted' }, '—');
     const amount = fmtMoney(row.feeAmount, row.currency);
     if (row.paidAt) {
       const method = row.paymentMethod === 'waived' ? t('tourMethod.waived') : `${amount} · ${t(`tourMethod.${row.paymentMethod}`)}`;

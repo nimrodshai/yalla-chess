@@ -37,6 +37,7 @@
       cancelAsk: (name) => `לבטל את ההרשמה של ${name}?`,
       register: (total) => `הרשמה ותשלום · ${total}`,
       registerNoPay: (total) => `הרשמה · ${total}`,
+      registerFree: 'הרשמה',
       pickChild: 'בחרו מי משתתף',
       working: 'רגע…',
       awaitingPay: 'המקום שמור. דולב יעדכן אתכם איך משלמים.',
@@ -101,6 +102,7 @@
       cancelAsk: (name) => `Cancel ${name}'s registration?`,
       register: (total) => `Register and pay · ${total}`,
       registerNoPay: (total) => `Register · ${total}`,
+      registerFree: 'Register',
       pickChild: 'Choose who is playing',
       working: 'One moment…',
       awaitingPay: 'The spot is saved. Dolev will let you know how to pay.',
@@ -314,7 +316,7 @@
     );
 
     const side = [];
-    if (canPick) side.push(el('span', { class: 'pt-entry-fee' }, money(entry.fee.amount, entry.fee.currency)));
+    if (canPick && entry.fee.amount > 0) side.push(el('span', { class: 'pt-entry-fee' }, money(entry.fee.amount, entry.fee.currency)));
     if (entry.status === 'confirmed') side.push(pill(t.registered, 'ok'));
     if (entry.status === 'pending') side.push(pill(entry.paying ? t.paying : t.pending, 'warn'));
     if (entry.status === 'none' && !canPick) side.push(pill(t.notRegistered, 'mute'));
@@ -399,7 +401,9 @@
       ? t.pickChild
       : state.busy === tournament.id
         ? t.working
-        : (state.data.paymeReady && total > 0 ? t.register : t.registerNoPay)(money(total, currency));
+        : total > 0
+          ? (state.data.paymeReady ? t.register : t.registerNoPay)(money(total, currency))
+          : t.registerFree;
     return el('div', { class: 'pt-bar' },
       pickable.length > 1 ? el('label', { class: 'pt-all' },
         el('input', {
