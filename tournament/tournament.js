@@ -331,7 +331,27 @@
     const tour = state.data?.tournament;
     if (tour) renderTournament(tour);
     else renderEmpty();
+    fitTitle();
   }
+
+  // Beside the trophy the name stays on one line: the title shrinks until it
+  // fits its column. A name too long for that at a readable size wraps, as it
+  // does on a phone, where the title has the full width under the art.
+  const besideArt = window.matchMedia('(min-width: 861px)');
+  function fitTitle() {
+    const name = $('tpTitle');
+    const heading = name.parentNode;
+    heading.style.fontSize = '';
+    name.style.whiteSpace = '';
+    if (!besideArt.matches) return;
+    name.style.whiteSpace = 'nowrap';
+    const scale = name.clientWidth / name.scrollWidth;
+    if (scale >= 1) return;
+    if (scale < 0.55) { name.style.whiteSpace = ''; return; }
+    heading.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(heading).fontSize) * scale)}px`;
+  }
+  window.addEventListener('resize', fitTitle);
+  document.fonts?.ready.then(fitTitle);
 
   function show() {
     const main = $('tpMain');
