@@ -7711,12 +7711,48 @@
     // A family sent here by the tournament page to sign in: closing the
     // window without signing in takes them back to that page.
     let tournamentReturnPath = '';
+    const TOURNAMENT_PATH = /^\/tournament(\/trn_[\w-]+)?\/?$/;
     function tournamentPageCameFrom() {
       try {
         const from = new URL(document.referrer);
-        if (from.origin === window.location.origin && /^\/tournament(\/trn_[\w-]+)?\/?$/.test(from.pathname)) return from.pathname;
+        if (from.origin === window.location.origin && TOURNAMENT_PATH.test(from.pathname)) return from.pathname;
       } catch (error) {}
       return '/tournament';
+    }
+
+    // Behind the sign-in window that family sees the tournament page they
+    // came from, not this one: a still copy the page left on its way here,
+    // drawn with its own stylesheet inside a shadow root so neither page's
+    // styles reach the other.
+    function showTournamentBackdrop() {
+      let left = null;
+      try {
+        left = JSON.parse(sessionStorage.getItem('yallaChessTournamentBackdrop') || 'null');
+        sessionStorage.removeItem('yallaChessTournamentBackdrop');
+      } catch (error) {}
+      if (!left || typeof left.html !== 'string' || !TOURNAMENT_PATH.test(left.path || '')) return '';
+      const host = document.createElement('div');
+      host.id = 'tournamentBackdrop';
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;inset:0;z-index:1999;overflow:hidden;background:#faf6ed;pointer-events:none';
+      const root = host.attachShadow({ mode: 'open' });
+      const sheet = document.createElement('link');
+      sheet.rel = 'stylesheet';
+      sheet.href = '/tournament/tournament.css';
+      const page = document.createElement('div');
+      page.className = 'tp-page';
+      page.dir = left.lang === 'he' ? 'rtl' : 'ltr';
+      page.lang = left.lang === 'he' ? 'he' : 'en';
+      page.style.cssText = 'min-height:100%;visibility:hidden;transform:translateY(' + -Math.max(0, Number(left.y) || 0) + 'px)';
+      page.innerHTML = left.html;
+      sheet.addEventListener('load', function() { page.style.visibility = ''; });
+      root.append(sheet, page);
+      document.body.append(host);
+      return left.path;
+    }
+
+    function hideTournamentBackdrop() {
+      document.getElementById('tournamentBackdrop')?.remove();
     }
 
     function closeLogin(options = {}) {
@@ -7726,6 +7762,7 @@
         window.location.assign(returnPath);
         return;
       }
+      hideTournamentBackdrop();
       const resetForm = options.resetForm !== false;
       clearTimeout(loginSuccessTimer);
       loginSuccessTimer = null;
@@ -8400,14 +8437,18 @@
     // The tournament page's Register button lands here: sign in if needed,
     // then the portal scrolls to the tournaments.
     const arrivedToRegister = new URLSearchParams(window.location.search).get('register') === 'tournament';
+    let backdropPath = '';
     if (arrivedToRegister) {
       history.replaceState(null, '', window.location.pathname + window.location.hash);
       window.PortalTournaments?.reveal();
+      backdropPath = showTournamentBackdrop();
     }
     restoreAuthSession().then(function() {
       if (arrivedToRegister && !currentAuthUser) {
         openLogin();
-        tournamentReturnPath = tournamentPageCameFrom();
+        tournamentReturnPath = backdropPath || tournamentPageCameFrom();
+      } else {
+        hideTournamentBackdrop();
       }
     });
 

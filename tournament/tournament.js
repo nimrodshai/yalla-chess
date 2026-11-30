@@ -10,6 +10,7 @@
 
   const LANG_KEY = 'yallaChessLanguage';
   const PORTAL = '/?register=tournament';
+  const BACKDROP_KEY = 'yallaChessTournamentBackdrop';
   const PIECES = ['pawn', 'knight', 'queen'];
 
   const COPY = {
@@ -537,8 +538,26 @@
   $('tpFormClose').addEventListener('click', closeForm);
   $('tpForm').addEventListener('click', (event) => { if (event.target === $('tpForm')) closeForm(); });
   $('tpFormBody').addEventListener('submit', sendForm);
+  // On the way to sign in, the page leaves a still copy of itself for the
+  // home page to show behind the sign-in window, so the family never seems to
+  // have left the tournament.
+  function leaveBackdrop() {
+    try {
+      sessionStorage.setItem(BACKDROP_KEY, JSON.stringify({
+        path: window.location.pathname,
+        lang: state.lang,
+        y: Math.round(window.scrollY),
+        html: document.querySelector('.tp-top').outerHTML + $('tpMain').outerHTML
+      }));
+    } catch (error) {}
+  }
+
   for (const id of ['tpRegister', 'tpRegister2']) {
-    $(id).addEventListener('click', (event) => { if ($(id).getAttribute('href') === '#register') openForm(event); });
+    $(id).addEventListener('click', (event) => {
+      const href = $(id).getAttribute('href');
+      if (href === '#register') openForm(event);
+      else if (href === PORTAL) leaveBackdrop();
+    });
   }
 
   $('tpLang').addEventListener('click', () => {

@@ -3,7 +3,9 @@
    white and multiplied onto the cream, so it has no box around it. The page
    stays light in both themes: the artwork is drawn for a light page. */
 
-:root {
+/* :host and .tp-page: the home page shows a still copy of this page, inside a
+   shadow root, behind its sign-in window. */
+:root, :host {
   --cream: #faf6ed;
   --card: #fffdf7;
   --charcoal: #2c2c2c;
@@ -20,7 +22,7 @@
 
 html { scroll-behavior: smooth; }
 
-body {
+body, .tp-page {
   margin: 0;
   background: var(--cream);
   color: var(--text);
