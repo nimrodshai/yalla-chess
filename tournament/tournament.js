@@ -14,7 +14,7 @@
     he: {
       langToggle: 'English',
       badge: { open: 'טורניר', closed: 'ההרשמה נסגרה', active: 'הטורניר התחיל', finished: 'הטורניר הסתיים' },
-      lead: 'טורניר שחמט אונליין לילדים, משחקים ב\u2011Chess.com.',
+      lead: 'טורניר שחמט אונליין לחברי קהילת Yalla Chess.',
       online: 'אונליין ב-Chess.com',
       register: 'להרשמה',
       registerClosed: 'ההרשמה נסגרה',
@@ -81,7 +81,7 @@
     en: {
       langToggle: 'עברית',
       badge: { open: 'Tournament', closed: 'Registration closed', active: 'Happening now', finished: 'Finished' },
-      lead: 'An online chess tournament for kids, played on Chess.com.',
+      lead: 'An online chess tournament for members of the Yalla Chess community.',
       online: 'Online on Chess.com',
       register: 'Register now',
       registerClosed: 'Registration closed',
