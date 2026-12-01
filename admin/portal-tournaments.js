@@ -541,7 +541,11 @@
       el('div', { class: 'pt-head' },
         el('h2', { class: 'pt-title' }, t.title),
         onRegisterPage() ? el('p', { class: 'pt-subtitle' }, t.subtitle) : null),
-      upcoming.length ? el('div', { class: 'pt-list' }, upcoming.map(onRegisterPage() ? upcomingCard : promoCard)) : null,
+      upcoming.length
+        ? (onRegisterPage()
+          ? el('div', { class: 'pt-list' }, upcoming.map(upcomingCard))
+          : el('div', { class: 'pt-list pt-list-promo' }, upcoming.map(promoCard)))
+        : null,
       past.length ? el('h3', { class: 'pt-group-title' }, t.past) : null,
       past.length ? el('div', { class: 'pt-list' }, past.map(pastCard)) : null
     ].filter(Boolean));
