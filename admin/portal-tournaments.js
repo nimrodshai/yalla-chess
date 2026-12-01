@@ -419,7 +419,9 @@
       ontoggle: (event) => { state.open[tournament.id] = event.target.open; }
     },
     el('summary', null, t.details),
-    rules ? el('div', { class: 'pt-section' }, el('h4', null, t.rules), el('p', { class: 'pt-rules' }, rules)) : null,
+    // Written in the same little Markdown as on the tournament page.
+    rules ? el('div', { class: 'pt-section' }, el('h4', null, t.rules),
+      el('div', { class: 'pt-rules' }, window.YallaMarkdown ? window.YallaMarkdown.render(rules, { firstHeading: 5 }) : rules)) : null,
     el('div', { class: 'pt-section' },
       el('h4', null, `${t.participants} (${tournament.participants.length})`),
       groups.length

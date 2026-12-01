@@ -93,7 +93,16 @@
 .pt-details summary { min-height: 32px; font-weight: 600; font-size: 0.9rem; color: var(--pt-gold-ink); cursor: pointer; }
 .pt-section { min-width: 0; margin-top: 12px; }
 .pt-section h4 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 700; }
-.pt-rules { margin: 0; font-size: 0.9rem; white-space: pre-line; overflow-wrap: anywhere; }
+.pt-rules { margin: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.pt-rules > * { margin: 0; }
+.pt-rules > * + * { margin-top: 10px; }
+.pt-rules h5, .pt-rules h6 { font-size: 0.95rem; font-weight: 700; }
+.pt-rules > * + :is(h5, h6) { margin-top: 16px; }
+.pt-rules strong { font-weight: 700; color: var(--pt-ink); }
+.pt-rules ul, .pt-rules ol { padding-inline-start: 1.4em; }
+.pt-rules li + li { margin-top: 4px; }
+.pt-rules a { color: inherit; text-decoration: underline; }
+.pt-rules hr { border: 0; border-top: 1px solid var(--pt-line); }
 .pt-names + .pt-names { margin-top: 10px; }
 .pt-names-title { margin-bottom: 4px; color: var(--pt-muted); font-size: 0.8rem; font-weight: 600; }
 .pt-names ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
