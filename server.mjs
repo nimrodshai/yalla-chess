@@ -39,7 +39,7 @@ import {
 } from './lib/db.mjs';
 import { withWriteLock } from './lib/mutex.mjs';
 import { isBusinessStoreEmpty, openBusinessStore, teachers as teacherRecords } from './lib/business-db.mjs';
-import { applyPaymeSaleState, fetchPaymeSaleState, findPaymeSaleByPaymeId, forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, paymeSalesToCheck, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
+import { applyPaymeSaleState, fetchPaymeSaleState, findPaymeSaleByPaymeId, forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, openGroupRequests, paymeSalesToCheck, requestGroupPlace, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
 import { familyStudents, handleFamilyTournaments, publicSignup, publicTournament } from './lib/tournaments.mjs';
 import { seedBusinessDemo } from './lib/business-seed.mjs';
 import { answerInbound, recordDeliveryStatus, runAutoMessages } from './lib/auto-messages.mjs';
@@ -1687,8 +1687,27 @@ async function handleDashboard(req, res) {
     serverTime: new Date().toISOString(),
     user: serializeUser(session, session.phone || ''),
     activeGroupId: visibleGroups[0]?.id || '',
-    groups: visibleGroups
+    groups: visibleGroups,
+    // A family with no group that already asked for a place in one.
+    joinRequested: session.role === 'student' && !visibleGroups.length && openGroupRequests(session.phone).length > 0
   }, getCorsHeaders(req));
+}
+
+// The portal's "I want to join a group" button, for a family in no group.
+async function handleJoinRequest(req, res) {
+  const session = getSessionFromRequest(req);
+  if (!session) {
+    sendJson(res, 401, { ok: false, error: 'Not authenticated.' }, getCorsHeaders(req));
+    return;
+  }
+  if (session.role !== 'student' || !session.phone) {
+    sendJson(res, 403, { ok: false, error: 'Not authorized.' }, getCorsHeaders(req));
+    return;
+  }
+  const parentName = [normalizeProfileName(session.firstName), normalizeProfileName(session.lastName)].filter(Boolean).join(' ');
+  const created = requestGroupPlace(session.phone, familyStudents(session.phone), parentName);
+  if (created.length) logInfo('portal.join_request', { leads: created.length });
+  sendJson(res, 200, { ok: true, joinRequested: true }, getCorsHeaders(req));
 }
 
 async function handleGroupCreate(req, res) {
@@ -2604,6 +2623,11 @@ async function handleRequest(req, res) {
 
   if ((url.pathname === '/api/profile' || url.pathname === '/api/contact-email') && req.method === 'POST') {
     await withWriteLock(() => handleProfileUpdate(req, res));
+    return;
+  }
+
+  if (url.pathname === '/api/join-request' && req.method === 'POST') {
+    await withWriteLock(() => handleJoinRequest(req, res));
     return;
   }
 

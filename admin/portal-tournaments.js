@@ -225,6 +225,7 @@
     } catch (error) {
       // The rest of the portal keeps working; this area just stays hidden.
       if (error.status === 401) state.data = null;
+      document.body.classList.add('no-tournaments');
     }
   }
 
@@ -521,6 +522,9 @@
     const focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : '';
     root.replaceChildren();
     root.hidden = !tournaments.length;
+    // The page that shows only tournaments falls back to the whole portal
+    // once it knows there is none to show.
+    document.body.classList.toggle('no-tournaments', state.signedIn && Boolean(state.data) && !tournaments.length);
     if (!tournaments.length) return;
     const t = copy();
     const upcoming = tournaments.filter(isUpcoming).sort((a, b) => a.startsAt.localeCompare(b.startsAt));

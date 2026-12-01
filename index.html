@@ -461,6 +461,34 @@
       line-height: 1.7;
     }
 
+    .portal-join {
+      display: grid;
+      justify-items: start;
+      gap: 10px;
+    }
+
+    .portal-join-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    :root[data-theme="dark"] .portal-join-title { color: #f3ead6; }
+    .portal-join-text { margin: 0; }
+    .portal-join .btn-primary { margin-top: 6px; }
+    .portal-join-error { margin: 0; color: #b3261e; }
+
+    /* A family in no group has no next lesson to count down to. */
+    body.portal-no-group .portal-hero-grid { display: none; }
+
+    /* Arriving from the tournament page's Register button: the tournaments
+       and nothing else. With no tournament to show, the usual portal. */
+    body.tournament-only:not(.no-tournaments) .portal-hero-grid,
+    body.tournament-only:not(.no-tournaments) #portalGroups { display: none; }
+    .portal-all-link { display: none; margin-top: 22px; color: var(--gold-dark); font-weight: 600; }
+    body.tournament-only:not(.no-tournaments) .portal-all-link { display: inline-block; }
+
     .portal-group-row--student {
       grid-template-columns: minmax(0, 1.1fr) minmax(220px, 0.8fr) auto;
       align-items: start;
@@ -4562,6 +4590,7 @@
       <section class="portal-body">
         <div class="portal-group-list" id="portalGroups"></div>
         <div id="portalTournaments" hidden></div>
+        <a class="portal-all-link" id="portalAllLink" href="/"></a>
       </section>
     </div>
   </main>
@@ -5605,7 +5634,14 @@
         loadError: 'We could not load your class links right now.',
         saved: 'Zoom link saved.',
         saving: 'Saving link...',
-        emptyGroups: 'You are not assigned to a group yet. Ask Dolev to add you to the right class.',
+        emptyGroups: 'You are not in a group yet.',
+        joinTitle: 'Want to join a group?',
+        joinText: "Press the button and we'll get back to you to find the right group.",
+        joinButton: 'I want to join a group',
+        joinSending: 'Sending…',
+        joinDone: "Got it! We'll get back to you soon to find the right group.",
+        joinError: 'Something went wrong. Please try again in a moment.',
+        allLink: 'To the personal area',
         firstNameLabel: 'First name',
         lastNameLabel: 'Last name',
         firstNamePlaceholder: 'Student first name',
@@ -5633,7 +5669,14 @@
         loadError: 'לא הצלחנו לטעון את לינקי הקבוצות כרגע.',
         saved: 'לינק הזום נשמר.',
         saving: 'שומרים את הלינק...',
-        emptyGroups: 'עדיין לא שויכתם לקבוצה. צריך לבקש מדולב לצרף אתכם לכיתה המתאימה.',
+        emptyGroups: 'עדיין לא שויכתם לקבוצה.',
+        joinTitle: 'רוצים להצטרף לקבוצה?',
+        joinText: 'לחצו על הכפתור ונחזור אליכם כדי למצוא את הקבוצה המתאימה.',
+        joinButton: 'אני רוצה להצטרף לקבוצה',
+        joinSending: 'שולחים…',
+        joinDone: 'קיבלנו! נחזור אליכם בקרוב כדי למצוא את הקבוצה המתאימה.',
+        joinError: 'משהו השתבש. נסו שוב בעוד רגע.',
+        allLink: 'לאזור האישי',
         firstNameLabel: 'שם פרטי',
         lastNameLabel: 'שם משפחה',
         firstNamePlaceholder: 'שם פרטי של התלמיד',
@@ -6815,8 +6858,18 @@
         return;
       }
 
+      // The account's own name, with or without a group to show.
+      const profileAvatar = document.getElementById('portalProfileAvatar');
+      const profileName = document.getElementById('portalProfileName');
+      if (profileAvatar) {
+        profileAvatar.textContent = getPortalAccountInitials();
+      }
+      if (profileName) {
+        profileName.textContent = getPortalAccountDisplayName();
+      }
+
       if (!group) {
-        title.textContent = memberPortalLoading ? t.loading : t.emptyGroups;
+        title.textContent = memberPortalLoading || !memberPortalData ? t.loading : t.emptyGroups;
         fitPortalHeroTitle(title);
         heroClockLabel.textContent = t.nextLessonLabel || t.clockLabel;
         countdownLabel.textContent = t.countdownTitle || t.clockLabel;
@@ -6848,14 +6901,6 @@
       line1.textContent = formatPortalHeroDate(group);
       line2.textContent = formatPortalTimeOnly(group.nextLessonAt, timeZone) || formatPortalScheduleTime(nextSchedule.startTime || '');
       line3.textContent = `${formatPortalDuration(nextSchedule.durationMinutes || getPortalScheduleEntryDurationMinutes(nextSchedule))} · ${formatPortalTimezoneLabel(timeZone)}`;
-      const profileAvatar = document.getElementById('portalProfileAvatar');
-      const profileName = document.getElementById('portalProfileName');
-      if (profileAvatar) {
-        profileAvatar.textContent = getPortalAccountInitials();
-      }
-      if (profileName) {
-        profileName.textContent = getPortalAccountDisplayName();
-      }
     }
 
     function createPortalMetaLine(label, value) {
@@ -6920,6 +6965,66 @@
       return row;
     }
 
+    // A family in no group: instead of a lesson, a button that asks the
+    // school for a place in one. The school gets them as a prospect.
+    let portalJoinBusy = false;
+    let portalJoinError = false;
+
+    function buildPortalJoinRequest() {
+      const t = getPortalText();
+      const box = document.createElement('div');
+      box.className = 'portal-empty portal-join';
+      if (memberPortalData?.joinRequested) {
+        box.setAttribute('role', 'status');
+        box.textContent = t.joinDone;
+        return box;
+      }
+      const title = document.createElement('h2');
+      title.className = 'portal-join-title';
+      title.textContent = t.joinTitle;
+      const text = document.createElement('p');
+      text.className = 'portal-join-text';
+      text.textContent = t.joinText;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-primary';
+      button.disabled = portalJoinBusy;
+      button.textContent = portalJoinBusy ? t.joinSending : t.joinButton;
+      button.addEventListener('click', sendPortalJoinRequest);
+      box.append(title, text, button);
+      if (portalJoinError) {
+        const error = document.createElement('p');
+        error.className = 'portal-join-error';
+        error.setAttribute('role', 'alert');
+        error.textContent = t.joinError;
+        box.append(error);
+      }
+      return box;
+    }
+
+    async function sendPortalJoinRequest() {
+      if (portalJoinBusy) return;
+      portalJoinBusy = true;
+      portalJoinError = false;
+      renderMemberPortalGroups();
+      try {
+        const response = await fetch(authApi('/api/join-request'), {
+          method: 'POST',
+          mode: authApiBase ? 'cors' : 'same-origin',
+          credentials: authRequestCredentials,
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: '{}'
+        });
+        const data = await response.json().catch(function() { return {}; });
+        if (!response.ok || !data.ok) throw new Error('failed');
+        if (memberPortalData) memberPortalData = { ...memberPortalData, joinRequested: true };
+      } catch (error) {
+        portalJoinError = true;
+      }
+      portalJoinBusy = false;
+      renderMemberPortalGroups();
+    }
+
     function renderMemberPortalGroups() {
       const container = document.getElementById('portalGroups');
       if (!container) return;
@@ -6950,11 +7055,7 @@
       // Only students see the portal; staff are sent to the management app.
       const shownGroups = [getActivePortalGroup()].filter(Boolean);
       if (!memberPortalLoading && !shownGroups.length) {
-        const t = getPortalText();
-        const empty = document.createElement('div');
-        empty.className = 'portal-empty';
-        empty.textContent = t.emptyGroups;
-        container.appendChild(empty);
+        container.appendChild(buildPortalJoinRequest());
         return;
       }
 
@@ -6991,6 +7092,10 @@
         settingsButton.setAttribute('title', settingsTitle);
       }
       if (settingsButtonLabel) settingsButtonLabel.textContent = settingsTitle;
+
+      body.classList.toggle('portal-no-group', signedIn && !memberPortalLoading && Boolean(memberPortalData) && !getPortalHeroGroup());
+      const allLink = document.getElementById('portalAllLink');
+      if (allLink) allLink.textContent = t.allLink;
 
       renderMemberPortalGroups();
       renderMemberPortalClock();
@@ -8435,11 +8540,12 @@
 
     syncThemeToggles();
     // The tournament page's Register button lands here: sign in if needed,
-    // then the portal scrolls to the tournaments.
+    // then the portal shows the tournaments and nothing else. The address
+    // keeps ?register=tournament, so a reload shows the same.
     const arrivedToRegister = new URLSearchParams(window.location.search).get('register') === 'tournament';
     let backdropPath = '';
     if (arrivedToRegister) {
-      history.replaceState(null, '', window.location.pathname + window.location.hash);
+      document.body.classList.add('tournament-only');
       window.PortalTournaments?.reveal();
       backdropPath = showTournamentBackdrop();
     }
