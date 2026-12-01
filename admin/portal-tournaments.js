@@ -22,8 +22,6 @@
       and: ', ',
       yourTime: 'לפי השעון שלכם',
       pickAll: 'בחירת כל הילדים',
-      username: (name) => `שם המשתמש של ${name} ב-Chess.com`,
-      usernameHint: 'צריך אותו כדי לשחק בטורניר',
       division: 'קטגוריה',
       divisionLater: 'הקטגוריה תיקבע בקרוב',
       registered: 'רשום לטורניר',
@@ -63,7 +61,6 @@
         closed: 'ההרשמה לטורניר הזה נסגרה.',
         full: 'אין מספיק מקומות פנויים בטורניר.',
         already: 'הילד כבר רשום לטורניר.',
-        username: 'כתבו שם משתמש תקין ב-Chess.com: אותיות באנגלית, מספרים, מקף או קו תחתון.',
         mixed_currency: 'ילדים שגרים במדינות שונות נרשמים בנפרד.',
         busy: 'התשלום כבר בדרך, רגע אחד.',
         paid: 'כדי לבטל הרשמה ששולמה דברו עם דולב.',
@@ -87,8 +84,6 @@
       and: ' and ',
       yourTime: 'your local time',
       pickAll: 'Select all children',
-      username: (name) => `${name}'s Chess.com username`,
-      usernameHint: 'Needed to play in the tournament',
       division: 'Division',
       divisionLater: 'Division to be announced',
       registered: 'Registered',
@@ -128,7 +123,6 @@
         closed: 'Registration for this tournament has closed.',
         full: 'There are not enough spots left in this tournament.',
         already: 'This child is already registered.',
-        username: 'Enter a valid Chess.com username: English letters, numbers, a hyphen or an underscore.',
         mixed_currency: 'Children living in different countries register separately.',
         busy: 'The payment is on its way, one moment.',
         paid: 'To cancel a paid registration, please talk to Dolev.',
@@ -143,7 +137,6 @@
     data: null,
     clockOffset: 0,
     picked: {},
-    usernames: {},
     notes: {},
     busy: '',
     open: {}
@@ -267,9 +260,7 @@
   function register(tournament) {
     const t = copy();
     const ids = [...picked(tournament.id)];
-    const usernames = {};
-    for (const id of ids) if (state.usernames[id]) usernames[id] = state.usernames[id];
-    act(tournament.id, 'register', { studentIds: ids, usernames }, (data) => (
+    act(tournament.id, 'register', { studentIds: ids }, (data) => (
       data.paymentFailed ? { tone: 'error', text: t.paymentFailed } : null
     ));
   }
@@ -298,8 +289,6 @@
     const division = tournament.divisions.find((entry) => entry.id === id);
     return division ? localized(division, 'name') : '';
   };
-
-  const needsUsername = (entry) => !state.data.children.find((child) => child.id === entry.studentId)?.chesscomUsername;
 
   function pill(text, tone) {
     return el('span', { class: `pt-pill pt-pill-${tone}` }, text);
@@ -337,17 +326,6 @@
       : el('div', { class: 'pt-entry' }, main, el('span', { class: 'pt-entry-side' }, side));
 
     const extras = [];
-    if (canPick && set.has(entry.studentId) && needsUsername(entry)) {
-      const id = `pt-user-${tournament.id}-${entry.studentId}`;
-      extras.push(el('div', { class: 'pt-username' },
-        el('label', { for: id }, t.username(entry.firstName)),
-        el('input', {
-          id, type: 'text', dir: 'ltr', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '30',
-          value: state.usernames[entry.studentId] || '',
-          oninput: (event) => { state.usernames[entry.studentId] = event.target.value.trim(); syncSubmit(tournament); }
-        }),
-        el('span', { class: 'pt-hint' }, t.usernameHint)));
-    }
     if (entry.status === 'confirmed' && tournament.status !== 'finished') {
       extras.push(entry.joinUrl
         ? el('a', { class: 'pt-btn pt-btn-gold', href: entry.joinUrl, target: '_blank', rel: 'noopener' }, t.join)
@@ -365,13 +343,8 @@
     const entries = tournament.entries.filter((entry) => set.has(entry.studentId));
     const currency = entries[0]?.fee.currency || tournament.entries[0]?.fee.currency || 'ILS';
     const total = entries.reduce((sum, entry) => sum + entry.fee.amount, 0);
-    const ready = entries.length > 0 && entries.every((entry) => !needsUsername(entry) || /^[A-Za-z0-9_-]{3,30}$/.test(state.usernames[entry.studentId] || ''));
+    const ready = entries.length > 0;
     return { entries, total, currency, ready };
-  }
-
-  function syncSubmit(tournament) {
-    const button = root?.querySelector(`[data-submit="${tournament.id}"]`);
-    if (button) button.disabled = !selection(tournament).ready || Boolean(state.busy);
   }
 
   // One payment covers every child still waiting, so there is one button.
@@ -561,7 +534,7 @@
       } else {
         clearInterval(clockTimer);
         clearTimeout(pollTimer);
-        Object.assign(state, { data: null, picked: {}, usernames: {}, notes: {}, busy: '', open: {} });
+        Object.assign(state, { data: null, picked: {}, notes: {}, busy: '', open: {} });
         render();
       }
     } else if (langChanged) {

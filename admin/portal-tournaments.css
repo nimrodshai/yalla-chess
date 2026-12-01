@@ -74,10 +74,6 @@
 .pt-entry-fee { font-weight: 700; font-variant-numeric: tabular-nums; }
 .pt-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-.pt-username { display: grid; gap: 4px; padding: 0 4px; }
-.pt-username label { font-size: 0.875rem; font-weight: 600; }
-.pt-username input { width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--pt-ink); background: var(--pt-surface); border: 1px solid var(--pt-line); border-radius: 10px; }
-.pt-username input:focus-visible { outline: 2px solid var(--pt-gold); outline-offset: 1px; }
 
 .pt-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pt-all { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.9rem; cursor: pointer; }

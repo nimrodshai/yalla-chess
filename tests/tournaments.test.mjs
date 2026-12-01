@@ -128,14 +128,12 @@ describe('tournaments', () => {
     assert.equal(entry.joinUrl, '', 'no Chess.com link before payment');
   });
 
-  it('asks for a Chess.com username and keeps it on the student', async () => {
+  it('registers a child who has no Chess.com username', async () => {
     const tournament = await newTournament();
-    const missing = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.tom.id] });
-    assert.equal(missing.status, 400);
-    assert.equal((await missing.json()).error, 'username');
-    const given = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.tom.id], usernames: { [kids.tom.id]: 'tom_levi' } });
+    const given = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.tom.id] });
     assert.equal(given.status, 200);
-    assert.equal((await staff(`/students/${kids.tom.id}`)).student.chesscomUsername, 'tom_levi');
+    const entry = (await given.json()).tournaments.find((row) => row.id === tournament.id).entries.find((row) => row.studentId === kids.tom.id);
+    assert.notEqual(entry.status, 'none');
   });
 
   it('refuses another family\'s child, a double registration and a full tournament', async () => {
