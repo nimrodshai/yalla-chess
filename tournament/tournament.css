@@ -78,7 +78,9 @@ img { display: block; max-width: 100%; height: auto; }
 
 /* -------------------------------------------------------------- main */
 
-main { opacity: 0; transition: opacity .35s ease; }
+/* The cream is on main too: while main fades in it is its own layer, and the
+   multiplied artwork needs cream under it there, or its white shows as a box. */
+main { opacity: 0; transition: opacity .35s ease; background: var(--cream); }
 main.ready { opacity: 1; }
 
 .tp-hero {
