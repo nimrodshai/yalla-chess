@@ -482,6 +482,39 @@
     /* A family in no group has no next lesson to count down to. */
     body.portal-no-group .portal-hero-grid { display: none; }
 
+    /* Their personal area is short, so it sits in one narrow column in the
+       middle of the page: a hello, the way into a group, the tournament. */
+    .portal-hello { display: none; }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .portal-body {
+      box-sizing: content-box;
+      max-width: 420px;
+      margin-inline: auto;
+      padding-top: 12px;
+    }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .portal-hello {
+      display: block;
+      margin: 0 0 16px;
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--charcoal);
+    }
+    :root[data-theme="dark"] .portal-hello { color: #f3ead6 !important; }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .portal-group-list { border-top: 0; }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .portal-join {
+      justify-items: stretch;
+      padding: 20px;
+      background: #fffdf7;
+      border: 1px solid rgba(60, 40, 10, 0.14);
+      border-radius: 16px;
+    }
+    :root[data-theme="dark"] body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .portal-join {
+      background: #211c15;
+      border-color: rgba(236, 217, 164, 0.16);
+    }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) #portalTournaments { margin-top: 28px; }
+    body.portal-no-group:is(:not(.tournament-only), .no-tournaments) .pt-list-promo { grid-template-columns: minmax(0, 1fr); }
+
     /* Arriving from the tournament page's Register button: the tournaments
        and nothing else. With no tournament to show, the usual portal. */
     body.tournament-only:not(.no-tournaments) .portal-hero-grid,
@@ -4601,6 +4634,7 @@
         </div>
       </section>
       <section class="portal-body">
+        <h1 class="portal-hello" id="portalHello"></h1>
         <div class="portal-group-list" id="portalGroups"></div>
         <div id="portalTournaments" hidden></div>
         <a class="portal-all-link" id="portalAllLink" href="/"></a>
@@ -5655,6 +5689,7 @@
         joinDone: "Got it! We'll get back to you soon to find the right group.",
         joinError: 'Something went wrong. Please try again in a moment.',
         allLink: 'To the personal area',
+        hello: (name) => (name ? `Hi ${name}` : 'Hi'),
         firstNameLabel: 'First name',
         lastNameLabel: 'Last name',
         firstNamePlaceholder: 'Student first name',
@@ -5690,6 +5725,7 @@
         joinDone: 'קיבלנו! נחזור אליכם בקרוב כדי למצוא את הקבוצה המתאימה.',
         joinError: 'משהו השתבש. נסו שוב בעוד רגע.',
         allLink: 'לאזור האישי',
+        hello: (name) => (name ? `שלום ${name}` : 'שלום'),
         firstNameLabel: 'שם פרטי',
         lastNameLabel: 'שם משפחה',
         firstNamePlaceholder: 'שם פרטי של התלמיד',
@@ -7109,6 +7145,8 @@
       body.classList.toggle('portal-no-group', signedIn && !memberPortalLoading && Boolean(memberPortalData) && !getPortalHeroGroup());
       const allLink = document.getElementById('portalAllLink');
       if (allLink) allLink.textContent = t.allLink;
+      const hello = document.getElementById('portalHello');
+      if (hello) hello.textContent = t.hello(String(currentAuthUser?.firstName || '').trim());
 
       renderMemberPortalGroups();
       renderMemberPortalClock();
