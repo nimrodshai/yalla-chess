@@ -41,10 +41,12 @@
       awaitingPay: 'המקום שמור. דולב יעדכן אתכם איך משלמים.',
       paymentFailed: 'המקום נשמר, אבל עמוד התשלום לא נפתח. נסו שוב בעוד רגע.',
       cancelled: 'ההרשמה בוטלה.',
+      promoRegister: 'להרשמה',
+      promoOpen: 'לפרטי הטורניר',
+      promoMine: (names) => `רשומים: ${names}`,
       details: 'פרטים ומשתתפים',
       rules: 'כללים',
       participants: 'משתתפים',
-      noParticipants: 'עדיין אין משתתפים מאושרים',
       general: 'כל המשתתפים',
       results: 'תוצאות',
       resultsSoon: 'התוצאות יפורסמו בקרוב',
@@ -103,10 +105,12 @@
       awaitingPay: 'The spot is saved. Dolev will let you know how to pay.',
       paymentFailed: 'The spot is saved, but the payment page did not open. Please try again in a moment.',
       cancelled: 'The registration was cancelled.',
+      promoRegister: 'Register',
+      promoOpen: 'See the tournament',
+      promoMine: (names) => `Registered: ${names}`,
       details: 'Details and players',
       rules: 'Rules',
       participants: 'Players',
-      noParticipants: 'No confirmed players yet',
       general: 'All players',
       results: 'Results',
       resultsSoon: 'Results will be published soon',
@@ -413,22 +417,24 @@
     const t = copy();
     const rules = localized(tournament, 'rules');
     const groups = byDivision(tournament, tournament.participants);
+    // Before anyone is confirmed there is no list to show, and an empty one
+    // tells a family nothing: the section waits for its first player.
+    if (!rules && !groups.length) return null;
     return el('details', {
       class: 'pt-details',
       open: state.open[tournament.id] ? true : null,
       ontoggle: (event) => { state.open[tournament.id] = event.target.open; }
     },
-    el('summary', null, t.details),
+    el('summary', null, groups.length ? (rules ? t.details : t.participants) : t.rules),
     // Written in the same little Markdown as on the tournament page.
-    rules ? el('div', { class: 'pt-section' }, el('h4', null, t.rules),
+    rules ? el('div', { class: 'pt-section' }, groups.length ? el('h4', null, t.rules) : null,
       el('div', { class: 'pt-rules' }, window.YallaMarkdown ? window.YallaMarkdown.render(rules, { firstHeading: 5 }) : rules)) : null,
-    el('div', { class: 'pt-section' },
+    groups.length ? el('div', { class: 'pt-section' },
       el('h4', null, `${t.participants} (${tournament.participants.length})`),
-      groups.length
-        ? groups.map((group) => el('div', { class: 'pt-names' },
-          groups.length > 1 || tournament.divisions.length ? el('div', { class: 'pt-names-title' }, group.title) : null,
-          el('ul', null, group.rows.map((row) => el('li', { class: row.mine ? 'is-mine' : null }, row.name)))))
-        : el('p', { class: 'pt-hint' }, t.noParticipants)));
+      groups.map((group) => el('div', { class: 'pt-names' },
+        groups.length > 1 || tournament.divisions.length ? el('div', { class: 'pt-names-title' }, group.title) : null,
+        el('ul', null, group.rows.map((row) => el('li', { class: row.mine ? 'is-mine' : null }, row.name))))))
+      : null);
   }
 
   function metaLine(tournament) {
@@ -454,6 +460,33 @@
       payBar(tournament),
       registerBar(tournament),
       detailsBlock(tournament));
+  }
+
+  // In the personal area a coming tournament is an invitation, not a form:
+  // a picture and the main facts. Pressing it opens the page that shows only
+  // the tournaments, where a family registers, pays and finds the way in.
+  const REGISTER_PAGE = '/?register=tournament';
+  const onRegisterPage = () => document.body.classList.contains('tournament-only');
+
+  function promoCard(tournament) {
+    const t = copy();
+    const confirmed = tournament.entries.filter((entry) => entry.status === 'confirmed').map((entry) => entry.firstName);
+    const pending = tournament.entries.some((entry) => entry.status === 'pending');
+    const canRegister = tournament.registrationOpen && tournament.spotsLeft !== 0 && tournament.entries.some((entry) => entry.status === 'none');
+    const action = pending ? t.pay : canRegister ? t.promoRegister : t.promoOpen;
+    return el('a', { class: 'pt-card pt-promo', href: REGISTER_PAGE },
+      el('span', { class: 'pt-promo-art' },
+        el('img', { src: '/tournament/art/hero-mobile.jpg', alt: '', width: '1200', height: '612', loading: 'lazy' })),
+      el('span', { class: 'pt-promo-body' },
+        el('span', { class: 'pt-card-top' },
+          pill(t.status[tournament.status] || '', tournament.registrationOpen ? 'ok' : 'mute'),
+          el('span', { class: 'pt-countdown', 'data-countdown': tournament.startsAt }, countdownText(tournament.startsAt))),
+        el('strong', { class: 'pt-card-title' }, localized(tournament, 'name')),
+        el('span', { class: 'pt-when' }, dateText(tournament.startsAt)),
+        el('span', { class: 'pt-meta' }, metaLine(tournament)),
+        confirmed.length ? el('span', { class: 'pt-promo-mine' }, t.promoMine(confirmed.join(', '))) : null,
+        pending ? el('span', null, pill(t.pending, 'warn')) : null,
+        el('span', { class: 'pt-btn pt-btn-gold pt-promo-action' }, action)));
   }
 
   function standingsTable(tournament, group) {
@@ -507,8 +540,8 @@
     root.append(...[
       el('div', { class: 'pt-head' },
         el('h2', { class: 'pt-title' }, t.title),
-        el('p', { class: 'pt-subtitle' }, t.subtitle)),
-      upcoming.length ? el('div', { class: 'pt-list' }, upcoming.map(upcomingCard)) : null,
+        onRegisterPage() ? el('p', { class: 'pt-subtitle' }, t.subtitle) : null),
+      upcoming.length ? el('div', { class: 'pt-list' }, upcoming.map(onRegisterPage() ? upcomingCard : promoCard)) : null,
       past.length ? el('h3', { class: 'pt-group-title' }, t.past) : null,
       past.length ? el('div', { class: 'pt-list' }, past.map(pastCard)) : null
     ].filter(Boolean));
