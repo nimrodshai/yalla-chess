@@ -94,6 +94,11 @@ services:
         sync: false
       - key: CONTACT_NOTIFY_TO
         sync: false
+      # Nightly backup email (README, "Operations"): everything in the
+      # database, sent every evening at 21:00 Israel time. Needs the two
+      # RESEND_* values above. Clearing the address turns it off.
+      - key: BACKUP_EMAIL_TO
+        value: dolevkrav@gmail.com
       # First teacher account. Clear this in the dashboard after the first boot.
       - key: BOOTSTRAP_TEACHER_PHONE
         sync: false

@@ -45,6 +45,7 @@ import { seedBusinessDemo } from './lib/business-seed.mjs';
 import { answerInbound, recordDeliveryStatus, runAutoMessages } from './lib/auto-messages.mjs';
 import { getWhatsAppConfig, isValidTwilioSignature } from './lib/whatsapp.mjs';
 import { forgetWaiting, runLessonSummaries } from './lib/lesson-summaries.mjs';
+import { runBackupEmail } from './lib/backup.mjs';
 import * as businessStore from './lib/business-db.mjs';
 
 const ROOT = process.cwd();
@@ -182,12 +183,15 @@ function getMailConfig() {
     false
   );
   const userAgent = (process.env.RESEND_USER_AGENT || 'Yalla-Chess/1.0').trim();
+  // Tests point this at a stub; production always talks to Resend.
+  const apiBase = (!config.isProduction && (process.env.RESEND_API_BASE || '').trim()) || 'https://api.resend.com';
 
   return {
     apiKey,
     from,
     allowConsoleFallback,
-    userAgent
+    userAgent,
+    apiBase
   };
 }
 
@@ -238,7 +242,7 @@ function readResendError(response, data) {
   }
 }
 
-async function sendResendMail({ to, subject, text, headers = {}, from }) {
+async function sendResendMail({ to, subject, text, headers = {}, from, attachments = [] }) {
   const config = getMailConfig();
   if (!config.apiKey || !config.from) {
     return { delivery: 'console', configured: false };
@@ -255,7 +259,12 @@ async function sendResendMail({ to, subject, text, headers = {}, from }) {
     payload.headers = headers;
   }
 
-  const response = await fetch('https://api.resend.com/emails', {
+  // [{ filename, content }] with the content in base64.
+  if (attachments.length) {
+    payload.attachments = attachments;
+  }
+
+  const response = await fetch(`${config.apiBase}/emails`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${config.apiKey}`,
@@ -2424,6 +2433,70 @@ async function handleDebugPaymeRecheck(req, res) {
   sendJson(res, 200, { ok: true, summary: await runPaymeRecheck(now) });
 }
 
+// ------------------------------------------------- nightly backup email
+
+let backupEmailRunning = false;
+
+// Everything in the database, emailed to the owner once every evening. The
+// file is built from one synchronous read; only marking the day as done
+// takes the write lock.
+async function runBackupEmailOnce(now = new Date(), { force = false } = {}) {
+  if (backupEmailRunning) return null;
+  backupEmailRunning = true;
+  try {
+    const summary = await runBackupEmail({
+      groups: await loadGroups(),
+      now,
+      to: config.backupEmailTo,
+      hour: config.backupEmailHour,
+      send: sendResendMail,
+      write: (change) => withWriteLock(async () => change()),
+      force
+    });
+    if (summary.sent) logInfo('backup_email.sent', { date: summary.date, ...summary.counts, bytes: summary.files.reduce((sum, file) => sum + file.bytes, 0) });
+    return summary;
+  } finally {
+    backupEmailRunning = false;
+  }
+}
+
+// Checked every few minutes rather than scheduled for one instant, so an
+// evening when the server was restarting or asleep at the hour still gets
+// its backup as soon as it is back.
+function startBackupEmail() {
+  if (!config.backupEmailTo) return;
+  const tick = () => runBackupEmailOnce().catch((error) => logError('backup_email.failed', error));
+  setTimeout(tick, 45_000).unref();
+  setInterval(tick, 5 * 60_000).unref();
+}
+
+// Runs the backup email as if it were `now`, for tests; `force` sends it
+// whatever the hour and even if today's already went out.
+async function handleDebugBackupEmail(req, res) {
+  if (!config.enableDebugEndpoints) {
+    sendJson(res, 404, { ok: false, error: 'Not found.' }, getCorsHeaders(req));
+    return;
+  }
+  let payload = {};
+  try {
+    payload = JSON.parse((await readRequestBody(req)) || '{}');
+  } catch {
+    sendJson(res, 400, { ok: false, error: 'Invalid JSON payload.' });
+    return;
+  }
+  const now = payload.now ? new Date(payload.now) : new Date();
+  if (Number.isNaN(now.getTime())) {
+    sendJson(res, 400, { ok: false, error: 'Invalid time.' });
+    return;
+  }
+  while (backupEmailRunning) await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    sendJson(res, 200, { ok: true, summary: await runBackupEmailOnce(now, { force: Boolean(payload.force) }) });
+  } catch (error) {
+    sendJson(res, 502, { ok: false, error: error.message });
+  }
+}
+
 async function handleRequest(req, res) {
   clearExpiredSessions();
   pruneRateLimits();
@@ -2502,6 +2575,11 @@ async function handleRequest(req, res) {
 
   if (url.pathname === '/api/debug/payme-recheck' && req.method === 'POST') {
     await handleDebugPaymeRecheck(req, res);
+    return;
+  }
+
+  if (url.pathname === '/api/debug/backup-email' && req.method === 'POST') {
+    await handleDebugBackupEmail(req, res);
     return;
   }
 
@@ -2848,4 +2926,5 @@ server.listen(PORT, config.host, () => {
   startAutoMessages();
   startLessonSummaries();
   startPaymeRecheck();
+  startBackupEmail();
 });

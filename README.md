@@ -176,6 +176,7 @@ the full list. The ones that matter:
 | `TWILIO_VERIFY_SERVICE_SID` + API key or account token | Required in production. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, `TWILIO_CONTENT_*` | Automatic WhatsApp reminders. Optional; see above. |
 | `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`, `ANTHROPIC_API_KEY` | Lesson summaries from Zoom. Optional; see above. |
+| `BACKUP_EMAIL_TO`, `BACKUP_EMAIL_HOUR` | Nightly backup email: who gets it and from which hour of the evening, Israel time (default 21). Needs `RESEND_API_KEY` and `RESEND_FROM`. Optional; see Operations. |
 | `BOOTSTRAP_TEACHER_PHONE` | Creates the admin account when the database is empty. Remove after first boot. |
 
 A production process **refuses to start** (exit code 78) without Twilio
@@ -349,6 +350,15 @@ Set `TRUST_PROXY=true` so rate limiting sees real client addresses.
 
   Add `-timestamp 2026-10-08T06:00:00Z` for point-in-time recovery within the
   72-hour retention window.
+
+- **Nightly backup email**: with `BACKUP_EMAIL_TO` set, the server emails the
+  whole database to that address once every evening, from 21:00 Israel time
+  (`BACKUP_EMAIL_HOUR`). Two attachments: `yalla-chess-<date>.xlsx`, a workbook
+  with a sheet each for students, groups (with each group's Zoom link), lessons
+  and payments, and `yalla-chess-<date>-full.json`, every row of every table.
+  Sign-in sessions and the PayMe seller key are left out. If the server was
+  down at the hour, the email goes out when it is back that evening; a failed
+  send is retried every five minutes. The code is in `lib/backup.mjs`.
 
 - **Inspecting data**: `sqlite3 /var/lib/yalla-chess/yalla-chess.db` then
   `.tables`, `SELECT * FROM users;`.
