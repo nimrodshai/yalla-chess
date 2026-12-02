@@ -7,8 +7,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// The suite's fixed date, here and in every server started below.
+import './clock.mjs';
 
 const SERVER = fileURLToPath(new URL('../server.mjs', import.meta.url));
+const CLOCK = new URL('./clock.mjs', import.meta.url).href;
 
 // Ask the OS for a free port. Test files run in parallel processes, so a
 // random port from a fixed range could collide between them.
@@ -27,11 +30,12 @@ export async function startServer(env = {}) {
   const port = await freePort();
   const dataDir = await mkdtemp(join(tmpdir(), 'yalla-test-'));
 
-  const child = spawn(process.execPath, [SERVER], {
+  const child = spawn(process.execPath, ['--import', CLOCK, SERVER], {
     env: {
       // A bare environment, so a stray variable on the developer's machine
       // cannot change what the tests observe.
       PATH: process.env.PATH,
+      TEST_CLOCK_OFFSET: process.env.TEST_CLOCK_OFFSET,
       PORT: String(port),
       HOST: '127.0.0.1',
       DATA_DIR: dataDir,
@@ -95,8 +99,8 @@ export async function startServer(env = {}) {
 // Boots a second process on the same port and data directory, to assert that
 // state survives a restart.
 export async function restartOnSameData({ port, dataDir, env = {} }) {
-  const child = spawn(process.execPath, [SERVER], {
-    env: { PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, ...env },
+  const child = spawn(process.execPath, ['--import', CLOCK, SERVER], {
+    env: { PATH: process.env.PATH, TEST_CLOCK_OFFSET: process.env.TEST_CLOCK_OFFSET, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, ...env },
     stdio: ['ignore', 'pipe', 'pipe']
   });
 
