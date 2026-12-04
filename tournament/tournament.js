@@ -269,6 +269,9 @@
     else setButton($('tpRegister'), copy.registerClosed, '');
 
     const rules = (state.lang === 'en' ? tour.rulesEn || tour.rules : tour.rules || tour.rulesEn) || '';
+    // Rules written in one language only are shown in it on both pages, so
+    // they keep their own reading direction.
+    const rulesLang = rules === tour.rulesEn ? 'en' : 'he';
     const more = $('tpMore');
     more.hidden = false;
     more.textContent = copy.readRules;
@@ -319,7 +322,7 @@
     // rules written the section stays off the page.
     $('rules').hidden = !rules;
     $('tpRulesTitle').textContent = copy.rulesTitle;
-    $('tpRules').replaceChildren(...(rules ? [el('div', { class: 'tp-rules-text' }, markdown(keepPrefix(rules)))] : []));
+    $('tpRules').replaceChildren(...(rules ? [el('div', { class: 'tp-rules-text', lang: rulesLang, dir: rulesLang === 'en' ? 'ltr' : 'rtl' }, markdown(keepPrefix(rules)))] : []));
 
     const cta = $('tpRegister2').closest('.tp-section');
     cta.hidden = !(tour.registrationOpen && !full);
