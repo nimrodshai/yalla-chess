@@ -13,6 +13,20 @@
       ],
       "port": 8001,
       "autoPort": true
+    },
+    {
+      "name": "yalla-chess-demo",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "NODE_ENV=development",
+        "TWILIO_ALLOW_CONSOLE_FALLBACK=true",
+        "ENABLE_DEBUG_ENDPOINTS=true",
+        "DATA_DIR=.demo-data",
+        "/Users/nimrodshai/.local/bin/node",
+        "server.mjs"
+      ],
+      "port": 8011,
+      "autoPort": true
     }
   ]
 }
