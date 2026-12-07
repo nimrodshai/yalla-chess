@@ -83,7 +83,7 @@
             h('div', null, t('settleDebtBody', { amount: fmtMoney(total, student.currency) })),
             h('ul', { class: 'small', style: { margin: 0, paddingInlineStart: '18px' } }, owed.map((item) => h('li', null, owedText(item, student.currency))))),
           field(t('paidAt'), h('input', { name: 'paidAt', type: 'date', value: window.UI.todayIso() })),
-          field(t('method'), enumSelect('method', window.VOCAB.paymentMethods, 'method', 'bit')),
+          ...window.UI.methodFields(),
           checkbox('receiptIssued', false, t('receiptIssued')),
           h('div', { class: 'form-actions' },
             h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
@@ -244,7 +244,7 @@
       h('tbody', null, data.payments.map((payment) => h('tr', null,
         h('td', null, fmtDate(payment.paidAt, { year: 'numeric' })),
         h('td', { class: 'num strong' }, fmtMoney(payment.amount, payment.currency)),
-        h('td', null, t(`method.${payment.method}`)),
+        h('td', null, window.UI.methodText(payment.method, payment.methodNote)),
         h('td', null, payment.periodLabel),
         h('td', null, payment.receiptIssued ? h('span', { class: 'badge badge-sage' }, payment.receiptNumber || '✓') : h('span', { class: 'badge badge-warn' }, '—')),
         h('td', null, h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => paymentDialog({ student, payment, onSaved: refresh }) }, t('edit')))
@@ -257,7 +257,7 @@
       const item = priceById[entry.priceId];
       const price = item ? window.UI.priceText(item, student.currency) : '';
       if (entry.kind === 'opening') return t(entry.amount < 0 ? 'ledger.openingOwed' : 'ledger.openingCredit', { date: fmtDate(entry.date, { year: 'numeric' }) });
-      if (entry.kind === 'payment') return `${t('ledger.payment')}${entry.method ? ` · ${t(`method.${entry.method}`)}` : ''}`;
+      if (entry.kind === 'payment') return `${t('ledger.payment')}${entry.method ? ` · ${window.UI.methodText(entry.method, entry.methodNote)}` : ''}`;
       if (entry.kind === 'month') {
         return [
           t('ledger.month', { month: window.UI.fmtMonth(entry.month) }),

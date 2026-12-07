@@ -320,7 +320,7 @@
     if (!row.feeAmount && row.paymentMethod !== 'waived') return h('span', { class: 'muted' }, '—');
     const amount = fmtMoney(row.feeAmount, row.currency);
     if (row.paidAt) {
-      const method = row.paymentMethod === 'waived' ? t('tourMethod.waived') : `${amount} · ${t(`tourMethod.${row.paymentMethod}`)}`;
+      const method = row.paymentMethod === 'waived' ? t('tourMethod.waived') : `${amount} · ${window.UI.methodText(row.paymentMethod, row.paymentMethodNote, 'tourMethod')}`;
       return h('div', null, h('span', { class: 'small' }, method), row.invoiceUrl ? h('div', null, h('a', { class: 'link tiny', href: row.invoiceUrl, target: '_blank', rel: 'noopener' }, t('receipt'))) : null);
     }
     return h('span', { class: 'small strong' }, amount);
@@ -331,16 +331,15 @@
       title: t('tourSettleTitle', { name: row.studentName }),
       size: 'modal-sm',
       body: (dialog) => {
-        const method = select('paymentMethod', methods.map((value) => [value, t(`tourMethod.${value}`)]), 'bit');
         const form = h('form', { class: 'form' },
-          field(t('tourSettleMethod'), method),
+          ...window.UI.methodFields({ name: 'paymentMethod', noteName: 'paymentMethodNote', values: methods, prefix: 'tourMethod', label: t('tourSettleMethod') }),
           h('div', { class: 'form-actions' },
             h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
             h('button', { class: 'btn btn-primary', type: 'submit' }, t('tourConfirmSeat'))));
         form.addEventListener('submit', (event) => {
           event.preventDefault();
           dialog.close();
-          run(() => api(`/tournaments/${tournamentId}/registrations/${row.id}`, { method: 'PATCH', body: { settled: true, paymentMethod: method.value } }), t('saved'));
+          run(() => api(`/tournaments/${tournamentId}/registrations/${row.id}`, { method: 'PATCH', body: { settled: true, paymentMethod: form.elements.paymentMethod.value, paymentMethodNote: form.elements.paymentMethodNote.value } }), t('saved'));
         });
         return form;
       }
@@ -369,11 +368,11 @@
         search.addEventListener('input', paint);
         paint();
         const settled = h('input', { type: 'checkbox', name: 'settled' });
-        const method = select('paymentMethod', paymentMethods.map((value) => [value, t(`tourMethod.${value}`)]), 'waived');
+        const methodParts = window.UI.methodFields({ name: 'paymentMethod', noteName: 'paymentMethodNote', values: paymentMethods, prefix: 'tourMethod', label: t('tourSettleMethod'), value: 'waived' });
         const form = h('form', { class: 'form' },
           search, list,
           h('div', { class: 'field field-check' }, settled, h('label', null, t('tourAddSettled'))),
-          field(t('tourSettleMethod'), method),
+          ...methodParts,
           h('div', { class: 'form-actions' },
             h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
             h('button', { class: 'btn btn-primary', type: 'submit' }, t('tourAdd'))));
@@ -381,7 +380,7 @@
           event.preventDefault();
           if (!picked.size) return;
           dialog.close();
-          run(() => api(`/tournaments/${tournament.id}/registrations`, { method: 'POST', body: { studentIds: [...picked], settled: settled.checked, paymentMethod: method.value } }), t('saved'));
+          run(() => api(`/tournaments/${tournament.id}/registrations`, { method: 'POST', body: { studentIds: [...picked], settled: settled.checked, paymentMethod: form.elements.paymentMethod.value, paymentMethodNote: form.elements.paymentMethodNote.value } }), t('saved'));
         });
         return form;
       }

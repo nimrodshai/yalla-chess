@@ -203,6 +203,30 @@
     return select(name, options, value);
   }
 
+  // How a payment was made: the dropdown and, under "other", a box that says
+  // what it was. Returns the two fields; `prefix` picks the wording
+  // (`method` for lesson payments, `tourMethod` for tournaments).
+  function methodFields({ name = 'method', noteName = 'methodNote', values = window.VOCAB.paymentMethods, prefix = 'method', label = t('method'), value = '', note = '' } = {}) {
+    const picker = enumSelect(name, values, prefix, value || values[0]);
+    const noteInput = input(noteName, note, { maxlength: 80, placeholder: t('methodNoteHint') });
+    const noteField = field(t('methodNote'), noteInput);
+    const sync = () => {
+      const other = picker.value === 'other';
+      noteField.hidden = !other;
+      noteInput.required = other;
+      if (!other) noteInput.value = '';
+    };
+    picker.addEventListener('change', () => { sync(); if (picker.value === 'other') noteInput.focus(); });
+    sync();
+    return [field(label, picker), noteField];
+  }
+
+  // A payment's method as it reads in a table: "other" shows what was typed.
+  function methodText(method, note = '', prefix = 'method') {
+    if (!method) return '';
+    return method === 'other' && note ? note : t(`${prefix}.${method}`);
+  }
+
   // A dropdown of the teachers list. A name that is no longer on the list
   // stays selectable so saving the form does not silently clear it.
   function teacherSelect(name, value = '') {
@@ -966,7 +990,7 @@
           field(t('amount'), h('input', { name: 'amount', type: 'number', step: '0.01', min: 0, value: payment?.amount ?? suggestedAmount(student) ?? '', required: true })),
           field(t('currency'), select('currency', window.VOCAB.currencies, payment?.currency || student.currency || 'ILS')),
           field(t('paidAt'), h('input', { name: 'paidAt', type: 'date', value: payment?.paidAt || todayIso() })),
-          field(t('method'), enumSelect('method', window.VOCAB.paymentMethods, 'method', payment?.method || 'bit')),
+          ...methodFields({ value: payment?.method, note: payment?.methodNote }),
           field(t('periodLabel'), h('input', { name: 'periodLabel', type: 'month', value: payment?.periodLabel || todayIso().slice(0, 7) })),
           checkbox('receiptIssued', payment?.receiptIssued, t('receiptIssued')),
           field(t('receiptNumber'), input('receiptNumber', payment?.receiptNumber || '')),
@@ -1133,7 +1157,7 @@
 
   window.UI = {
     messageStatusBadge,
-    h, append, clear, api, toast, modal, confirmDialog, field, input, phoneInput, fmtPhone, timezoneSelect, textarea, select, enumSelect, teacherSelect, checkbox, formValues, errorBox,
+    h, append, clear, api, toast, modal, confirmDialog, field, input, phoneInput, fmtPhone, timezoneSelect, textarea, select, enumSelect, methodFields, methodText, teacherSelect, checkbox, formValues, errorBox,
     scheduleEditor, availabilityEditor, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf,
     initials, scheduleText, availabilityText, ratingsText, statusBadge, board, animateBoard, gameChips, suggestedGame, nextLesson, composeMessage, paymentDialog, pageHead, card, stat, empty, link, masonry, t, guard: guarded
   };

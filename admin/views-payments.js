@@ -70,7 +70,7 @@
           h('td', null, fmtDate(payment.paidAt, { year: 'numeric' })),
           h('td', null, link(`#/students/${payment.studentId}`, payment.studentName || payment.studentId)),
           h('td', { class: 'num strong' }, fmtMoney(payment.amount, payment.currency), payment.currency !== 'ILS' ? h('div', { class: 'muted tiny' }, t('inIls', { amount: Math.round(toIls(payment.amount, payment.currency)) })) : null),
-          h('td', null, t(`method.${payment.method}`)),
+          h('td', null, window.UI.methodText(payment.method, payment.methodNote)),
           h('td', null, payment.periodLabel, payment.lessonsCount ? ` · ${payment.lessonsCount} ${t('lessons')}` : ''),
           h('td', null, payment.receiptIssued ? h('span', { class: 'badge badge-sage' }, payment.receiptNumber || '✓') : h('span', { class: 'badge badge-warn' }, '—')),
           h('td', { class: 'small muted' }, payment.notes),
