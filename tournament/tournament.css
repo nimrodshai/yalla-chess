@@ -272,6 +272,43 @@ body { overflow-x: hidden; }
 
 .tp-division p { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
 
+/* prizes: the winner across the top in gold, second and third under it */
+
+.tp-prizes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-prize { padding: 20px 16px 22px; }
+
+.tp-prize-first {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 26px 30px;
+  border: 2px solid var(--gold);
+  background: linear-gradient(180deg, #fffaf0, #fbf1d9);
+  text-align: start;
+}
+
+.tp-prize img { flex: none; width: 84px; height: auto; filter: drop-shadow(0 6px 10px rgba(35, 137, 211, 0.3)); }
+
+.tp-prize-place {
+  display: block;
+  color: var(--gold-dark);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+.tp-prize strong { display: block; color: var(--charcoal); font-size: 19px; line-height: 1.3; text-wrap: balance; }
+.tp-prize-first .tp-prize-place { font-size: 17px; }
+.tp-prize-first strong { margin-top: 2px; font-size: 23px; font-weight: 800; }
 
 /* how it works */
 
@@ -551,6 +588,12 @@ body { overflow-x: hidden; }
   .tp-division img { width: 92px; height: 92px; margin-bottom: 6px; }
   .tp-division h3 { font-size: 20px; }
   .tp-division p { font-size: 13px; }
+
+  .tp-prizes { gap: 10px; }
+  .tp-prize-first { gap: 16px; padding: 20px; }
+  .tp-prize img { width: 60px; }
+  .tp-prize strong { font-size: 17px; }
+  .tp-prize-first strong { font-size: 19px; }
 
   .tp-steps { grid-template-columns: 1fr; gap: 18px; max-width: 420px; margin-inline: auto; }
   .tp-steps li {

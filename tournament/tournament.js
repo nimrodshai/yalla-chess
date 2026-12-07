@@ -30,6 +30,10 @@
       divisionsTitle: (n) => ({ 2: 'שתי קטגוריות', 3: 'שלוש קטגוריות', 4: 'ארבע קטגוריות', 5: 'חמש קטגוריות' })[n] || `${n} קטגוריות`,
       divisionsSub: 'כל אחד משחק מול שחקנים ברמה שלו.',
       levels: { pawn: 'מתחילים', knight: 'בינוניים', queen: 'מתקדמים' },
+      prizesTitle: (n) => (n > 1 ? 'פרסים בכל קטגוריה' : 'פרסים'),
+      places: ['מקום ראשון', 'מקום שני', 'מקום שלישי'],
+      prizeFirst: 'מנוי Diamond לשנה ב-Chess.com ותעודת זכייה',
+      prizeCertificate: 'תעודת זכייה',
       howTitle: 'איך זה עובד',
       steps: [
         ['נכנסים עם הטלפון', 'מזינים את מספר הטלפון של ההורה ומקבלים קוד אימות ב-SMS.'],
@@ -97,6 +101,10 @@
       divisionsTitle: (n) => `${({ 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five' })[n] || n} divisions`,
       divisionsSub: 'Everyone plays against players at their own level.',
       levels: { pawn: 'Beginners', knight: 'Intermediate', queen: 'Advanced' },
+      prizesTitle: (n) => (n > 1 ? 'Prizes in each division' : 'Prizes'),
+      places: ['1st place', '2nd place', '3rd place'],
+      prizeFirst: 'A one-year Chess.com Diamond membership and a certificate',
+      prizeCertificate: 'A certificate',
       howTitle: 'How it works',
       steps: [
         ['Sign in with your phone', "Enter the parent's phone number and get a code by text message."],
@@ -232,7 +240,7 @@
     $('tpNote').hidden = true;
     $('tpRegister').hidden = true;
     $('tpMore').hidden = true;
-    for (const id of ['divisions', 'how', 'details', 'rules']) $(id).hidden = true;
+    for (const id of ['divisions', 'prizes', 'how', 'details', 'rules']) $(id).hidden = true;
     $('tpRegister2').closest('.tp-section').hidden = true;
   }
 
@@ -303,6 +311,16 @@
         el('img', { src: `/tournament/art/piece-${piece}.jpg`, alt: '', width: 440, height: 440, loading: 'lazy' }),
         el('h3', {}, name));
     }));
+
+    // The same prizes in every division: the winner's year of Chess.com
+    // Diamond stands out in gold, with a certificate for each of the top three.
+    $('prizes').hidden = false;
+    $('tpPrizesTitle').textContent = copy.prizesTitle(levels.length);
+    $('tpPrizes').replaceChildren(...copy.places.map((place, index) => el('li', { class: `tp-card tp-prize${index ? '' : ' tp-prize-first'}` },
+      index ? null : el('img', { src: '/tournament/art/diamond.svg', alt: '', width: 64, height: 58 }),
+      el('div', {},
+        el('span', { class: 'tp-prize-place' }, place),
+        el('strong', {}, keepPrefix(index ? copy.prizeCertificate : copy.prizeFirst))))));
 
     $('how').hidden = false;
 
