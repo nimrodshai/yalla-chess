@@ -416,6 +416,8 @@
   function detailsBlock(tournament) {
     const t = copy();
     const rules = localized(tournament, 'rules');
+    // Rules written in one language only keep their own reading direction.
+    const rulesLang = rules === tournament.rulesEn ? 'en' : 'he';
     const groups = byDivision(tournament, tournament.participants);
     // Before anyone is confirmed there is no list to show, and an empty one
     // tells a family nothing: the section waits for its first player.
@@ -428,7 +430,7 @@
     el('summary', null, groups.length ? (rules ? t.details : t.participants) : t.rules),
     // Written in the same little Markdown as on the tournament page.
     rules ? el('div', { class: 'pt-section' }, groups.length ? el('h4', null, t.rules) : null,
-      el('div', { class: 'pt-rules' }, window.YallaMarkdown ? window.YallaMarkdown.render(rules, { firstHeading: 5 }) : rules)) : null,
+      el('div', { class: 'pt-rules', lang: rulesLang, dir: rulesLang === 'en' ? 'ltr' : 'rtl' }, window.YallaMarkdown ? window.YallaMarkdown.render(rules, { firstHeading: 5 }) : rules)) : null,
     groups.length ? el('div', { class: 'pt-section' },
       el('h4', null, `${t.participants} (${tournament.participants.length})`),
       groups.map((group) => el('div', { class: 'pt-names' },
