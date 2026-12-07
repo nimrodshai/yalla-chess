@@ -83,7 +83,7 @@
             h('div', null, t('settleDebtBody', { amount: fmtMoney(total, student.currency) })),
             h('ul', { class: 'small', style: { margin: 0, paddingInlineStart: '18px' } }, owed.map((item) => h('li', null, owedText(item, student.currency))))),
           field(t('paidAt'), h('input', { name: 'paidAt', type: 'date', value: window.UI.todayIso() })),
-          field(t('method'), enumSelect('method', window.VOCAB.paymentMethods, 'method', 'bit')),
+          ...window.UI.methodFields(),
           checkbox('receiptIssued', false, t('receiptIssued')),
           h('div', { class: 'form-actions' },
             h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
@@ -244,7 +244,7 @@
       h('tbody', null, data.payments.map((payment) => h('tr', null,
         h('td', null, fmtDate(payment.paidAt, { year: 'numeric' })),
         h('td', { class: 'num strong' }, fmtMoney(payment.amount, payment.currency)),
-        h('td', null, t(`method.${payment.method}`)),
+        h('td', null, window.UI.methodText(payment.method, payment.methodNote)),
         h('td', null, payment.periodLabel),
         h('td', null, payment.receiptIssued ? h('span', { class: 'badge badge-sage' }, payment.receiptNumber || '✓') : h('span', { class: 'badge badge-warn' }, '—')),
         h('td', null, h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => paymentDialog({ student, payment, onSaved: refresh }) }, t('edit')))
@@ -257,7 +257,7 @@
       const item = priceById[entry.priceId];
       const price = item ? window.UI.priceText(item, student.currency) : '';
       if (entry.kind === 'opening') return t(entry.amount < 0 ? 'ledger.openingOwed' : 'ledger.openingCredit', { date: fmtDate(entry.date, { year: 'numeric' }) });
-      if (entry.kind === 'payment') return `${t('ledger.payment')}${entry.method ? ` · ${t(`method.${entry.method}`)}` : ''}`;
+      if (entry.kind === 'payment') return `${t('ledger.payment')}${entry.method ? ` · ${window.UI.methodText(entry.method, entry.methodNote)}` : ''}`;
       if (entry.kind === 'month') {
         return [
           t('ledger.month', { month: window.UI.fmtMonth(entry.month) }),
@@ -271,18 +271,22 @@
     const accountEntries = (data.account || []).slice().reverse();
     // This month's per-lesson lessons, charged at its end: shown, not counted.
     const pending = data.accountPending;
+    const paymentById = Object.fromEntries((data.payments || []).map((item) => [item.id, item]));
     const account = admin ? card(t('account'), accountEntries.length || pending ? h('div', { class: 'table-wrap account-table' }, h('table', { class: 'table' },
-      h('thead', null, h('tr', null, h('th', null, t('date')), h('th', null, t('description')), h('th', { class: 'num' }, t('amount')), h('th', { class: 'num' }, t('balance')))),
+      h('thead', null, h('tr', null, h('th', null, t('date')), h('th', null, t('description')), h('th', { class: 'num' }, t('amount')), h('th', { class: 'num' }, t('balance')), h('th', null, ''))),
       h('tbody', null, pending ? h('tr', { class: 'muted' },
         h('td', null, fmtDate(pending.date, { year: 'numeric' })),
         h('td', null, t('ledger.pending', { month: window.UI.fmtMonth(pending.month), n: pending.count })),
         h('td', { class: 'num' }, `(${fmtMoney(pending.amount, student.currency)})`),
+        h('td', null, ''),
         h('td', null, '')
       ) : null, accountEntries.map((entry) => h('tr', null,
         h('td', null, entry.kind === 'opening' ? '' : fmtDate(entry.date, { year: 'numeric' })),
         h('td', null, accountLabel(entry), entry.unpriced ? h('span', { class: 'badge badge-warn', style: { marginInlineStart: '6px' } }, t('ledger.unpriced')) : null),
         h('td', { class: `num ${entry.amount > 0 ? 'strong' : ''}` }, entry.unpriced ? '—' : `${entry.amount > 0 ? '+' : entry.amount < 0 ? '−' : ''}${fmtMoney(Math.abs(entry.amount), student.currency)}`),
-        h('td', { class: 'num muted' }, `${entry.balance < 0 ? '−' : ''}${fmtMoney(Math.abs(entry.balance), student.currency)}`)
+        h('td', { class: 'num muted' }, `${entry.balance < 0 ? '−' : ''}${fmtMoney(Math.abs(entry.balance), student.currency)}`),
+        // A payment entered by mistake is fixed or deleted from its own row.
+        h('td', null, paymentById[entry.paymentId] ? h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => paymentDialog({ student, payment: paymentById[entry.paymentId], onSaved: refresh }) }, t('edit')) : null)
       )))
     )) : empty(t('noAccountYet')), { sub: window.UI.balanceText(payment, student.currency) }) : null;
 
