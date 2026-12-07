@@ -273,7 +273,7 @@
     // they keep their own reading direction.
     const rulesLang = rules === tour.rulesEn ? 'en' : 'he';
     const more = $('tpMore');
-    more.hidden = false;
+    more.hidden = !rules;
     more.textContent = copy.readRules;
     more.href = '#rules';
 
