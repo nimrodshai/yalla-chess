@@ -103,24 +103,46 @@
   }
 
   // ------------------------------------------------------------- modal
-  function modal({ title, body, size = '', onClose }) {
+  // What is typed into a dialog is not lost by accident: once a form in it
+  // has been changed, a click outside, Escape or the × asks before closing.
+  // A dialog that keeps its own draft (`keepsDraft`) closes without asking,
+  // because opening it again brings the details back. `close()` itself, used
+  // by Cancel and after a save, always closes.
+  function modal({ title, body, size = '', onClose, keepsDraft = false }) {
     const root = document.getElementById('modalRoot');
     const content = h('div', { class: 'modal-body' });
+    let dirty = false;
+    let asking = false;
     const close = () => {
       backdrop.remove();
       document.removeEventListener('keydown', onKey);
       if (onClose) onClose();
     };
-    const onKey = (event) => { if (event.key === 'Escape') close(); };
-    const backdrop = h('div', { class: 'modal-backdrop', onclick: (event) => { if (event.target === backdrop) close(); } },
+    const requestClose = async () => {
+      if (asking) return;
+      if (!dirty || keepsDraft) { close(); return; }
+      asking = true;
+      const leave = await confirmDialog(t('unsavedLeave'), { okLabel: t('unsavedLeaveOk') });
+      asking = false;
+      if (leave) close();
+    };
+    // Only the dialog on top answers Escape, so one press never closes two.
+    const onKey = (event) => { if (event.key === 'Escape' && root.lastElementChild === backdrop) requestClose(); };
+    // A click counts as "outside" only when it also started outside, so text
+    // selected with a drag that ends beyond the dialog does not close it.
+    let pressedOutside = false;
+    const backdrop = h('div', { class: 'modal-backdrop', onmousedown: (event) => { pressedOutside = event.target === backdrop; }, onclick: (event) => { if (event.target === backdrop && pressedOutside) requestClose(); } },
       h('div', { class: `modal ${size}`, role: 'dialog', 'aria-modal': 'true' },
         h('div', { class: 'modal-head' },
           h('div', { class: 'modal-title' }, title),
-          h('button', { class: 'modal-close', type: 'button', onclick: close, 'aria-label': t('close') }, '×')
+          h('button', { class: 'modal-close', type: 'button', onclick: requestClose, 'aria-label': t('close') }, '×')
         ),
         content
       )
     );
+    const touched = (event) => { if (event.target.closest?.('form')) dirty = true; };
+    content.addEventListener('input', touched);
+    content.addEventListener('change', touched);
     document.addEventListener('keydown', onKey);
     root.append(backdrop);
     const api = { close, content, setTitle: (text) => { backdrop.querySelector('.modal-title').textContent = text; } };
@@ -338,6 +360,7 @@
     ['America/Denver', 'שעון ההרים – ארצות הברית', 'USA – Mountain Time'],
     ['America/Los_Angeles', 'שעון מערב ארצות הברית', 'USA – Pacific Time'],
     ['Europe/Berlin', 'גרמניה', 'Germany'],
+    ['Europe/London', 'אנגליה', 'England'],
     ['Asia/Jerusalem', 'ישראל', 'Israel'],
     ['America/Toronto', 'קנדה – מזרחי', 'Canada – Eastern'],
     ['America/Winnipeg', 'קנדה – מרכזי', 'Canada – Central'],

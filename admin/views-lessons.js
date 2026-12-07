@@ -156,22 +156,54 @@
     next();
   }
 
+  // A new summary being typed in is kept in this browser as it is typed, so
+  // a dialog closed by a stray click opens again where it was left. Each
+  // lesson (its date, time, group and students) has its own draft. Saving or
+  // Cancel drops it, and it is forgotten after two hours.
+  const DRAFT_PREFIX = 'yallaChessLessonDraft.';
+  const DRAFT_TTL_MS = 2 * 60 * 60 * 1000;
+  const draftKeyFor = (defaults) => `${DRAFT_PREFIX}${[defaults.date, defaults.startTime, defaults.groupId, (defaults.studentIds || []).join(',')].map((part) => part || '').join('|')}`;
+  const readDraft = (key) => {
+    try {
+      let found = null;
+      for (const stored of Object.keys(localStorage).filter((name) => name.startsWith(DRAFT_PREFIX))) {
+        const draft = JSON.parse(localStorage.getItem(stored) || 'null');
+        if (!draft || Date.now() - draft.savedAt >= DRAFT_TTL_MS) localStorage.removeItem(stored);
+        else if (stored === key) found = draft;
+      }
+      return found;
+    } catch (error) { /* ignore */ }
+    return null;
+  };
+  const writeDraft = (key, draft) => {
+    try { localStorage.setItem(key, JSON.stringify({ ...draft, savedAt: Date.now() })); } catch (error) { /* ignore */ }
+  };
+  const dropDraft = (key) => {
+    try { localStorage.removeItem(key); } catch (error) { /* ignore */ }
+  };
+
   async function lessonForm({ lesson = null, defaults = {}, suggestedGame = null, onSaved }) {
+    const draftKey = lesson ? '' : draftKeyFor(defaults);
+    const draft = lesson ? null : readDraft(draftKey);
     const [studentsResponse, formerResponse, gamesResponse] = await Promise.all([api('/students'), api('/students?status=inactive'), api('/content?kind=game')]);
     // Students who have left are offered only for lessons from before they
     // left (or for an existing lesson), so a late summary can still name them.
     const leftBy = (student, date) => student.status === 'inactive' && (!student.leftAt || !date || student.leftAt < date);
     const allStudents = [...studentsResponse.students, ...formerResponse.students];
     const gameList = gamesResponse.content.slice().sort((a, b) => a.title.localeCompare(b.title));
-    const l = lesson || { date: todayIso(window.SETTINGS.businessTimezone), startTime: '', durationMinutes: 60, kind: 'group', groupId: '', studentIds: [], attendance: {}, status: 'held', ...defaults };
+    const l = lesson || { date: todayIso(window.SETTINGS.businessTimezone), startTime: '', durationMinutes: 60, kind: 'group', groupId: '', studentIds: [], attendance: {}, status: 'held', ...defaults, ...(draft?.values || {}) };
+    if (draft) Object.assign(l, { studentIds: draft.studentIds || [], attendance: draft.attendance || {}, priceChoices: draft.priceChoices || {}, gameRefs: draft.gameRefs || [], topics: String(draft.values?.topics || '').split(',').map((topic) => topic.trim()).filter(Boolean) });
     if (l.groupId && !l.startTime) {
       const group = window.APP.groups.find((entry) => entry.id === l.groupId);
       if (group?.schedule?.[0]) { l.startTime = group.schedule[0].startTime; l.durationMinutes = group.schedule[0].durationMinutes; }
     }
     modal({
       title: lesson ? t('editLesson') : t('newLesson'),
+      keepsDraft: !lesson,
       body: (dialog) => {
         const attendanceState = { ...(l.attendance || {}) };
+        // Set once the form exists; picks made by clicking call it too.
+        let keepDraft = () => {};
         // A student with more than one price can be given a price other
         // than the one the lesson matches.
         const priceChoices = { ...(l.priceChoices || {}) };
@@ -185,7 +217,7 @@
           window.UI.clear(pickedHost);
           for (const game of pickedGames) {
             pickedHost.append(h('span', { class: `chip chip-game ${game.exists ? '' : 'removed'}` }, '♞ ', game.title, game.exists ? null : h('span', { class: 'chip-note' }, ` · ${t('gameRemoved')}`),
-              h('button', { type: 'button', class: 'chip-x', 'aria-label': t('delete'), onclick: () => { pickedGames.splice(pickedGames.indexOf(game), 1); renderGames(); } }, '×')));
+              h('button', { type: 'button', class: 'chip-x', 'aria-label': t('delete'), onclick: () => { pickedGames.splice(pickedGames.indexOf(game), 1); renderGames(); keepDraft(); } }, '×')));
           }
           window.UI.clear(gameSelect);
           gameSelect.append(h('option', { value: '' }, gameList.length ? t('pickGame') : t('noGamesInList')));
@@ -193,7 +225,7 @@
           gameSelect.disabled = !gameList.length;
           const suggested = suggestedGame && gameList.find((item) => item.id === suggestedGame.id);
           if (suggested && !pickedGames.some((game) => game.id === suggested.id)) {
-            pickedHost.append(h('button', { type: 'button', class: 'chip chip-game', title: t('addSuggestedGame'), onclick: () => { pickedGames.push({ id: suggested.id, title: suggested.title, exists: true }); renderGames(); } }, `+ ♞ ${suggested.title} · ${t('suggestedGame')}`));
+            pickedHost.append(h('button', { type: 'button', class: 'chip chip-game', title: t('addSuggestedGame'), onclick: () => { pickedGames.push({ id: suggested.id, title: suggested.title, exists: true }); renderGames(); keepDraft(); } }, `+ ♞ ${suggested.title} · ${t('suggestedGame')}`));
           }
         };
         gameSelect.addEventListener('change', () => {
@@ -205,13 +237,16 @@
         const gamePicker = h('div', { class: 'game-picker' }, gameSelect, pickedHost);
         const kindSelect = enumSelect('kind', window.VOCAB.lessonKinds, 'kind', l.kind);
         const groupSelect = select('groupId', [['', '—'], ...window.APP.groups.map((group) => [group.id, group.name])], l.groupId || '');
-        const studentPicker = h('div', { class: 'attendance-grid' });
+        const studentPicker = h('div', { class: 'student-pills' });
+        const studentSearch = h('input', { type: 'search', class: 'student-search', placeholder: t('search'), 'aria-label': t('search') });
+        const studentCount = h('span', { class: 'student-count' });
+        let showOthers = false;
         const attendanceGrid = h('div', { class: 'attendance-grid' });
         const selectedStudents = new Set(l.studentIds || []);
         // A group lesson's students start as whoever was in the group on its
         // date; the teacher can tick someone who has moved since, or untick.
         // A saved lesson's list, or one the teacher touched, is left alone.
-        let rosterTouched = Boolean(lesson);
+        let rosterTouched = Boolean(lesson) || Boolean(draft?.rosterTouched);
         const membership = (student, groupId) => (student.groups || []).find((entry) => entry.groupId === groupId);
         const inGroupOn = (student, groupId, date) => Boolean(membership(student, groupId)) && !leftBy(student, date) && (membership(student, groupId).joinedAt || student.joinedAt || '') <= (date || '9999-12-31');
         let students = [];
@@ -222,24 +257,57 @@
           for (const student of allStudents) if (inGroupOn(student, groupSelect.value, form.date.value)) selectedStudents.add(student.id);
         };
 
+        // Each student is a pill that is tapped on or off. A group lesson
+        // shows the group's own students; the rest of the school waits behind
+        // one button. Pills stay where they are when tapped.
+        const countStudents = () => { studentCount.textContent = selectedStudents.size ? String(selectedStudents.size) : ''; };
+        const studentPill = (student) => {
+          const mark = h('span', { class: 'student-pill-mark', 'aria-hidden': 'true' });
+          const pill = h('button', { type: 'button', class: 'student-pill' }, mark, h('span', null, student.name));
+          const paint = () => {
+            const on = selectedStudents.has(student.id);
+            pill.classList.toggle('on', on);
+            pill.setAttribute('aria-pressed', String(on));
+            mark.textContent = on ? '✓' : '+';
+          };
+          pill.addEventListener('click', () => {
+            rosterTouched = true;
+            if (selectedStudents.has(student.id)) selectedStudents.delete(student.id); else selectedStudents.add(student.id);
+            paint();
+            countStudents();
+            renderAttendance();
+            keepDraft();
+          });
+          paint();
+          return pill;
+        };
         const renderStudentPicker = () => {
           window.UI.clear(studentPicker);
           const groupId = groupSelect.value;
-          const rank = (student) => (selectedStudents.has(student.id) ? 0 : groupId && membership(student, groupId) ? 1 : 2);
-          for (const student of [...students].sort((a, b) => rank(a) - rank(b))) {
-            const box = h('input', { type: 'checkbox' });
-            box.checked = selectedStudents.has(student.id);
-            box.addEventListener('change', () => { rosterTouched = true; if (box.checked) selectedStudents.add(student.id); else selectedStudents.delete(student.id); renderAttendance(); });
-            studentPicker.append(h('label', { class: 'attendance-item', style: { cursor: 'pointer' } }, h('span', null, student.name), box));
+          const needle = studentSearch.value.trim().toLowerCase();
+          studentSearch.hidden = students.length <= 12;
+          const shown = [...students].sort((a, b) => a.name.localeCompare(b.name)).filter((student) => !needle || student.name.toLowerCase().includes(needle));
+          const own = shown.filter((student) => !groupId || selectedStudents.has(student.id) || membership(student, groupId));
+          const others = shown.filter((student) => !own.includes(student));
+          studentPicker.append(...own.map(studentPill));
+          if (others.length && !showOthers && !needle) {
+            studentPicker.append(h('button', { type: 'button', class: 'student-pill student-pill-more', onclick: () => { showOthers = true; renderStudentPicker(); } }, t('otherStudents')));
+          } else if (others.length) {
+            if (own.length) studentPicker.append(h('div', { class: 'student-pills-divider' }, t('notInGroup')));
+            studentPicker.append(...others.map(studentPill));
           }
+          if (!own.length && !others.length) studentPicker.append(h('div', { class: 'muted small' }, t('none')));
+          countStudents();
         };
+        studentSearch.addEventListener('input', renderStudentPicker);
+        studentSearch.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
         const renderAttendance = () => {
           window.UI.clear(attendanceGrid);
           const list = students.filter((student) => selectedStudents.has(student.id));
           if (!list.length) { attendanceGrid.append(h('div', { class: 'muted small' }, t('none'))); return; }
           for (const student of list) {
             const current = attendanceState[student.id] || 'present';
-            const seg = h('div', { class: 'seg' }, window.VOCAB.attendance.map((status) => h('button', { type: 'button', class: current === status ? 'active' : '', onclick: (event) => { attendanceState[student.id] = status; for (const sibling of seg.children) sibling.classList.remove('active'); event.currentTarget.classList.add('active'); } }, t(`attendance.${status}`))));
+            const seg = h('div', { class: 'seg' }, window.VOCAB.attendance.map((status) => h('button', { type: 'button', class: current === status ? 'active' : '', onclick: (event) => { attendanceState[student.id] = status; for (const sibling of seg.children) sibling.classList.remove('active'); event.currentTarget.classList.add('active'); keepDraft(); } }, t(`attendance.${status}`))));
             const own = window.APP.isAdmin ? (student.prices || []) : [];
             let picker = null;
             if (own.length > 1) {
@@ -247,19 +315,20 @@
                 h('option', { value: '' }, t('priceAutomatic')),
                 own.map((item) => h('option', { value: item.id }, window.UI.priceText(item, student.currency))));
               picker.value = own.some((item) => item.id === priceChoices[student.id]) ? priceChoices[student.id] : '';
-              picker.addEventListener('change', () => { priceChoices[student.id] = picker.value; });
+              picker.addEventListener('change', () => { priceChoices[student.id] = picker.value; keepDraft(); });
             }
             attendanceGrid.append(h('div', { class: 'attendance-item' }, h('span', { class: 'small strong' }, student.name), picker, seg));
           }
         };
         const groupField = field(t('forGroup'), groupSelect);
-        const studentsLabel = h('label', null, t('forStudents'));
+        const studentsTitle = h('span', null, t('forStudents'));
+        const studentsLabel = h('label', { class: 'student-label' }, studentsTitle, studentCount);
         const studentsHint = h('div', { class: 'hint' }, t('groupRosterHint'));
-        const studentsField = h('div', { class: 'field full' }, studentsLabel, studentPicker, studentsHint);
+        const studentsField = h('div', { class: 'field full' }, studentsLabel, studentSearch, studentPicker, studentsHint);
         const sync = () => {
           offered();
           const isGroup = Boolean(groupSelect.value);
-          studentsLabel.textContent = isGroup ? t('groupRoster') : t('forStudents');
+          studentsTitle.textContent = isGroup ? t('groupRoster') : t('forStudents');
           studentsHint.hidden = !isGroup;
           defaultRoster();
           renderStudentPicker();
@@ -269,11 +338,14 @@
           const group = window.APP.groups.find((entry) => entry.id === groupSelect.value);
           if (group?.schedule?.[0] && !form.startTime.value) { form.startTime.value = group.schedule[0].startTime; form.durationMinutes.value = group.schedule[0].durationMinutes; }
           rosterTouched = false;
+          showOthers = false;
           sync();
         });
         kindSelect.addEventListener('change', () => { if (kindSelect.value === 'private' || kindSelect.value === 'trial') { groupSelect.value = ''; } sync(); });
 
         const form = h('form', { class: 'form' },
+          field(t('topic'), input('topic', l.topic || '', { required: true }), { full: true }),
+          studentsField,
           field(t('rawSummary'), textarea('rawSummary', l.rawSummary || '', { rows: 2 }), { full: true, hint: t('rawSummaryHint') }),
           field(t('lessonKind'), kindSelect),
           groupField,
@@ -281,8 +353,6 @@
           field(t('date'), h('input', { name: 'date', type: 'date', value: l.date || '', required: true })),
           field(t('time'), h('input', { name: 'startTime', type: 'time', value: l.startTime || '' })),
           field(t('duration'), h('input', { name: 'durationMinutes', type: 'number', min: 10, max: 300, step: 5, value: l.durationMinutes ?? 60 })),
-          studentsField,
-          field(t('topic'), input('topic', l.topic || '', { required: true }), { full: true }),
           field(t('topicsTags'), input('topics', (l.topics || []).join(', ')), { full: true }),
           field(t('exercises'), textarea('exercises', l.exercises || '', { rows: 2 })),
           field(t('gamesFromList'), gamePicker, { full: true }),
@@ -293,13 +363,29 @@
           field(t('nextStepsField'), textarea('nextSteps', l.nextSteps || '', { rows: 2 })),
           field(t('notes'), textarea('notes', l.notes || '', { rows: 2 }), { full: true }),
           field(t('attendance'), attendanceGrid, { full: true }),
-          h('div', { class: 'form-actions' },
-            h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
+          h('div', { class: 'form-actions form-actions-sticky' },
+            h('button', { class: 'btn', type: 'button', onclick: () => { if (!lesson) dropDraft(draftKey); dialog.close(); } }, t('cancel')),
             h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))
           )
         );
         form.date.addEventListener('change', sync);
         sync();
+        if (!lesson) {
+          keepDraft = () => {
+            if (!form.isConnected) return;
+            writeDraft(draftKey, { values: formValues(form), studentIds: Array.from(selectedStudents), rosterTouched, attendance: attendanceState, priceChoices, gameRefs: pickedGames.map((game) => ({ id: game.id, title: game.title })) });
+          };
+          form.addEventListener('input', keepDraft);
+          form.addEventListener('change', keepDraft);
+        }
+        if (draft) form.prepend(h('div', { class: 'row-between draft-note', style: { gridColumn: '1 / -1' } },
+          h('span', null, t('draftRestored')),
+          h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => {
+            dropDraft(draftKey);
+            dialog.close();
+            lessonForm({ lesson, defaults, suggestedGame, onSaved });
+          } }, t('draftStartOver'))
+        ));
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
           const values = formValues(form);
@@ -318,6 +404,7 @@
           try {
             const response = lesson ? await api(`/lessons/${lesson.id}`, { method: 'PATCH', body: values }) : await api('/lessons', { method: 'POST', body: values });
             toast(t('saved'), 'success');
+            if (!lesson) dropDraft(draftKey);
             dialog.close();
             if (onSaved) onSaved(response.lesson);
           } catch (error) {

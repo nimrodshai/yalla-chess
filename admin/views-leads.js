@@ -164,6 +164,7 @@
     const l = lead || { language: 'he', preference: 'either', ...(draft?.values || {}) };
     modal({
       title: lead ? t('editLead') : t('newLead'),
+      keepsDraft: !lead,
       body: (dialog) => {
         const availability = availabilityEditor(l.availability || []);
         const form = h('form', { class: 'form' },

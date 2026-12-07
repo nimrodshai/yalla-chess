@@ -405,6 +405,8 @@
 
     modal({
       title: isNew ? t('newStudent') : `${t('editStudent')}: ${[s.firstName, s.lastName].filter(Boolean).join(' ')}`,
+      // Only the blank new student is picked up again from its draft.
+      keepsDraft: isNew && !Object.keys(defaults).length,
       body: (dialog) => {
         const form = h('form', { class: 'wizard', novalidate: true });
         // A new student starts with one slot to fill in; a draft brings back
@@ -439,7 +441,7 @@
           field(t('firstName') + ' *', firstName),
           field(t('lastName'), input('lastName', s.lastName || '', { autocomplete: 'off' })),
           field(t('age'), h('input', { name: 'age', type: 'number', min: 3, max: 99, value: s.age ?? '', inputmode: 'numeric' })),
-          field(t('sex'), enumSelect('sex', window.VOCAB.sexes, 'sex', s.sex || '', { blank: '—' })),
+          field(t('sex'), enumSelect('sex', window.VOCAB.sexes, 'sex', s.sex || (isNew ? 'boy' : ''), { blank: '—' })),
           field(t('language'), childLanguage),
           field(t('parentLanguage'), parentLanguage, { hint: t('parentLanguageHint') }),
           field(t('parentFirstName'), input('parentFirstName', s.parentFirstName || '', { autocomplete: 'off' })),

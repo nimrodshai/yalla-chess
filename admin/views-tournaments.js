@@ -185,6 +185,7 @@
     const draft = readDraft(key);
     modal({
       title: tournament ? t('tourEdit') : t('tourNew'),
+      keepsDraft: true,
       body: (dialog) => {
         // A new tournament starts with the three levels the landing page shows.
         const keepDraft = () => { if (form.isConnected) writeDraft(key, { ...formValues(form), divisions: divisions.read() }); };
