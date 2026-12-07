@@ -298,7 +298,7 @@ describe('business API', () => {
     assert.deepEqual(account.lessonPaid, { a: 'paid', b: 'partial', c: 'unpaid', d: 'upcoming' });
     assert.deepEqual(account.owed.map(({ lessonId, amount, full }) => ({ lessonId, amount, full })), [{ lessonId: 'b', amount: 50, full: 100 }, { lessonId: 'c', amount: 100, full: 100 }, { lessonId: 'd', amount: 100, full: 100 }]);
     assert.equal(account.owed.reduce((sum, item) => sum + item.amount, 0), -account.balance + account.pending.amount);
-    assert.equal(owedLines(account.owed, 'ILS', 'he'), '• 12.1.2026 · שיעור פרטי (Pins): ₪50 (יתרה מתוך ₪100)\n• 3.2.2026 · שיעור פרטי: ₪100\n• 2.3.2026 · שיעור פרטי: ₪100');
+    assert.equal(owedLines(account.owed, 'ILS', 'he'), '• 12.1.2026 · שיעור פרטי: ₪50 (יתרה מתוך ₪100)\n• 3.2.2026 · שיעור פרטי: ₪100\n• 2.3.2026 · שיעור פרטי: ₪100');
 
     // Only this month's lessons open, nothing charged yet: still listed.
     account = studentAccount(perLesson, [], [lessonOn('d', '2026-03-02')], settings, '2026-03-10');
@@ -339,7 +339,7 @@ describe('business API', () => {
     assert.equal(detail.owed.length, 3);
 
     const { message } = await (await server.fetch('/api/business/messages/compose', json(teacher.cookie, { kind: 'debt_details', studentId: student.id }))).json();
-    assert.match(message.body, /5\.1\.2026 · שיעור פרטי \(Forks\): ₪120/);
+    assert.match(message.body, /5\.1\.2026 · שיעור פרטי: ₪120/);
     assert.match(message.body, /19\.1\.2026/);
     assert.match(message.body, /סה״כ לתשלום: ₪360/);
 
