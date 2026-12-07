@@ -608,12 +608,9 @@ html[dir="rtl"] .pipe-arrow { transform: scaleX(-1); }
 /* A country is a button: a click anywhere on its row opens its students. */
 .hbar-row { cursor: pointer; }
 button.hbar-label { background: none; border: 0; padding: 0; font-family: inherit; text-align: start; cursor: pointer; }
-.hbar-row:hover .hbar-label, .hbar-row.open .hbar-label { color: var(--gold-dark); }
+.hbar-row:hover .hbar-label { color: var(--gold-dark); }
 .hbar-row:hover .hbar { filter: brightness(1.1); }
-.hbar-students { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; max-height: 132px; overflow-y: auto; }
-.hbar-students[hidden] { display: none; }
-a.hbar-student { color: var(--ink); font-weight: 600; text-decoration: none; }
-a.hbar-student:hover { border-color: var(--gold-dark); background: var(--gold-soft); }
+a.country-student { color: inherit; text-decoration: none; }
 .hbar-label { font-size: 12px; color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
 .hbar-track { height: 8px; border-radius: 6px; background: var(--gold-soft); overflow: hidden; }
 .hbar { height: 100%; border-radius: 6px; background: var(--gold); min-width: 4px; }
