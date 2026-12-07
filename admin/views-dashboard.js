@@ -176,17 +176,34 @@
     const byCountry = {};
     for (const student of students) {
       const name = window.VIEWS.countryName(student.country) || t('countryUnknown');
-      byCountry[name] = (byCountry[name] || 0) + 1;
+      (byCountry[name] = byCountry[name] || []).push(student);
     }
-    const countries = Object.entries(byCountry).sort(([a, x], [b, y]) => (a === t('countryUnknown')) - (b === t('countryUnknown')) || y - x || a.localeCompare(b));
-    const most = Math.max(1, ...countries.map(([, n]) => n));
+    const countries = Object.entries(byCountry).sort(([a, x], [b, y]) => (a === t('countryUnknown')) - (b === t('countryUnknown')) || y.length - x.length || a.localeCompare(b));
+    const most = Math.max(1, ...countries.map(([, list]) => list.length));
+    // A country opens its students under its bar, one country at a time;
+    // each name leads to that student's page.
+    const countryRows = countries.map(([name, list]) => {
+      const button = h('button', { class: 'hbar-label', type: 'button', 'aria-expanded': 'false' }, name);
+      const names = h('div', { class: 'hbar-students', hidden: true }, [...list].sort((a, b) => a.name.localeCompare(b.name)).map((student) => h('a', { class: 'chip hbar-student', href: `#/students/${student.id}` }, student.name)));
+      const row = h('div', { class: 'hbar-row', onclick: () => {
+        const open = names.hidden;
+        for (const other of countryRows) other.set(false);
+        set(open);
+      } },
+        button,
+        h('div', { class: 'hbar-track' }, h('div', { class: 'hbar', style: { width: `${(list.length / most) * 100}%` } })),
+        h('div', { class: 'hbar-value' }, list.length)
+      );
+      const set = (open) => {
+        names.hidden = !open;
+        row.classList.toggle('open', open);
+        button.setAttribute('aria-expanded', String(open));
+      };
+      return { row, names, set };
+    });
     const countriesStat = countries.length ? h('div', { class: 'stat stat-wide' },
       h('div', { class: 'stat-label' }, t('studentsByCountry')),
-      h('div', { class: 'hbars' }, countries.map(([name, n]) => h('div', { class: 'hbar-row' },
-        h('div', { class: 'hbar-label' }, name),
-        h('div', { class: 'hbar-track' }, h('div', { class: 'hbar', style: { width: `${(n / most) * 100}%` } })),
-        h('div', { class: 'hbar-value' }, n)
-      )))
+      h('div', { class: 'hbars' }, countryRows.flatMap(({ row, names }) => [row, names]))
     ) : null;
 
     const stats = h('div', { class: 'stats stats-widgets' },
