@@ -330,23 +330,30 @@
   }
 
   // The time zones the client works with, in the client's order, with the
-  // client's own names for them.
+  // client's own names for them. Each follows its own daylight saving.
+  // Sydney and Melbourne share one clock.
   const TIMEZONES = [
-    ['Asia/Jerusalem', 'ישראל', 'Israel'],
+    ['America/New_York', 'שעון מזרח ארצות הברית', 'USA – Eastern Time'],
+    ['America/Chicago', 'שעון מרכז ארצות הברית', 'USA – Central Time'],
+    ['America/Denver', 'שעון ההרים – ארצות הברית', 'USA – Mountain Time'],
+    ['America/Los_Angeles', 'שעון מערב ארצות הברית', 'USA – Pacific Time'],
     ['Europe/Berlin', 'גרמניה', 'Germany'],
+    ['Asia/Jerusalem', 'ישראל', 'Israel'],
+    ['America/Toronto', 'קנדה – מזרחי', 'Canada – Eastern'],
+    ['America/Winnipeg', 'קנדה – מרכזי', 'Canada – Central'],
+    ['America/Edmonton', 'קנדה – הררי', 'Canada – Mountain'],
+    ['America/Vancouver', 'קנדה – מערבי', 'Canada – Pacific'],
+    ['Australia/Sydney', 'אוסטרליה – סידני ומלבורן', 'Australia – Sydney and Melbourne']
+  ];
+
+  // Zones that are no longer offered but that a student or a lead may
+  // already have, so they keep a readable name.
+  const OTHER_TIMEZONES = [
     ['America/St_Johns', 'קנדה – ניופאונדלנד', 'Canada – Newfoundland'],
     ['America/Halifax', 'קנדה – אטלנטי', 'Canada – Atlantic'],
-    ['America/Toronto', 'קנדה – מזרחי', 'Canada – Eastern'],
-    ['America/Winnipeg', 'קנדה – מניטובה', 'Canada – Manitoba'],
     ['America/Regina', 'קנדה – ססקצ\'ואן', 'Canada – Saskatchewan'],
-    ['America/Edmonton', 'קנדה – אלברטה', 'Canada – Alberta'],
-    ['America/Vancouver', 'קנדה – מערבי', 'Canada – Pacific'],
     ['America/Whitehorse', 'קנדה – יוקון', 'Canada – Yukon'],
-    ['America/New_York', 'ארה״ב – מזרחי', 'USA – Eastern'],
-    ['America/Chicago', 'ארה״ב – מרכזי', 'USA – Central'],
-    ['America/Denver', 'ארה״ב – הררי', 'USA – Mountain'],
     ['America/Phoenix', 'ארה״ב – אריזונה', 'USA – Arizona'],
-    ['America/Los_Angeles', 'ארה״ב – מערבי', 'USA – Pacific'],
     ['America/Anchorage', 'ארה״ב – אלסקה', 'USA – Alaska'],
     ['Pacific/Honolulu', 'ארה״ב – הוואי', 'USA – Hawaii'],
     ['America/Adak', 'ארה״ב – האיים האלאוטיים', 'USA – Aleutian Islands'],
@@ -354,7 +361,8 @@
     ['Pacific/Pago_Pago', 'ארה״ב – סמואה האמריקאית', 'USA – American Samoa'],
     ['Pacific/Guam', 'ארה״ב – גואם', 'USA – Guam'],
     ['America/Argentina/Buenos_Aires', 'ארגנטינה – בואנוס איירס', 'Argentina – Buenos Aires'],
-    ['America/Lima', 'פרו – לימה וארקיפה', 'Peru – Lima and Arequipa']
+    ['America/Lima', 'פרו – לימה וארקיפה', 'Peru – Lima and Arequipa'],
+    ['Australia/Melbourne', 'אוסטרליה – מלבורן', 'Australia – Melbourne']
   ];
 
   // "GMT-5" today, so daylight saving shows as it is right now.
@@ -371,11 +379,11 @@
   // list stays selectable so saving the form does not silently change it.
   function timezoneSelect(name, value = '', { blank = '' } = {}) {
     const he = window.I18N.locale.startsWith('he');
-    const option = (zone, label) => h('option', { value: zone, selected: zone === value }, `${label} (${zoneOffset(zone)})`);
     const node = h('select', { name, dir: 'auto' });
     if (blank !== '') node.append(h('option', { value: '', selected: !value }, blank));
-    for (const [zone, nameHe, nameEn] of TIMEZONES) node.append(option(zone, he ? nameHe : nameEn));
-    if (value && !TIMEZONES.some(([zone]) => zone === value)) node.append(option(value, value));
+    const zones = [...TIMEZONES];
+    if (value && !TIMEZONES.some(([zone]) => zone === value)) zones.push(OTHER_TIMEZONES.find(([zone]) => zone === value) || [value, value, value]);
+    for (const [zone, nameHe, nameEn] of zones) node.append(h('option', { value: zone, selected: zone === value }, `${he ? nameHe : nameEn} (${zoneOffset(zone)})`));
     return node;
   }
 
