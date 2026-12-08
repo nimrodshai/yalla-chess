@@ -298,16 +298,13 @@
       admin ? stat(t('tourIncome'), incomeText(tournament.income)) : null
     );
 
-    const paymeNotice = admin && !detail.paymeReady && tournament.status === 'open'
-      ? h('div', { class: 'alert alert-warn', style: { marginBottom: '16px' } }, t('tourPaymeWaiting'))
-      : null;
     const noLink = admin && tournament.status !== 'draft' && !tournament.chesscomUrl && !detail.divisions.length
       ? h('div', { class: 'alert alert-warn', style: { marginBottom: '16px' } }, t('tourNoLink'))
       : null;
 
     return h('div', null,
       h('div', { style: { marginBottom: '8px' } }, link('#/tournaments', `‹ ${t('tourTitle')}`)),
-      head, stats, paymeNotice, noLink,
+      head, stats, noLink,
       admin ? signupsCard(detail, run) : null,
       registrationsCard(detail, run),
       resultsCard(detail, run)
@@ -321,7 +318,7 @@
     const amount = fmtMoney(row.feeAmount, row.currency);
     if (row.paidAt) {
       const method = row.paymentMethod === 'waived' ? t('tourMethod.waived') : `${amount} · ${window.UI.methodText(row.paymentMethod, row.paymentMethodNote, 'tourMethod')}`;
-      return h('div', null, h('span', { class: 'small' }, method), row.invoiceUrl ? h('div', null, h('a', { class: 'link tiny', href: row.invoiceUrl, target: '_blank', rel: 'noopener' }, t('receipt'))) : null);
+      return h('span', { class: 'small' }, method);
     }
     return h('span', { class: 'small strong' }, amount);
   }

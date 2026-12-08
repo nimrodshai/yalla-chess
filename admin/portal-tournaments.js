@@ -26,20 +26,16 @@
       divisionLater: 'הקטגוריה תיקבע בקרוב',
       registered: 'רשום לטורניר',
       pending: 'ממתין לתשלום',
-      paying: 'התשלום בבדיקה',
       notRegistered: 'לא נרשם',
       join: 'כניסה לטורניר ב-Chess.com',
       joinSoon: 'הקישור לטורניר יופיע כאן בקרוב',
-      pay: 'לתשלום',
       cancel: 'ביטול הרשמה',
       cancelAsk: (name) => `לבטל את ההרשמה של ${name}?`,
-      register: (total) => `הרשמה ותשלום · ${total}`,
-      registerNoPay: (total) => `הרשמה · ${total}`,
+      register: (total) => `הרשמה · ${total}`,
       registerFree: 'הרשמה',
       pickChild: 'בחרו מי משתתף',
       working: 'רגע…',
       awaitingPay: 'המקום שמור. דולב יעדכן אתכם איך משלמים.',
-      paymentFailed: 'המקום נשמר, אבל עמוד התשלום לא נפתח. נסו שוב בעוד רגע.',
       cancelled: 'ההרשמה בוטלה.',
       promoRegister: 'להרשמה',
       promoOpen: 'לפרטי הטורניר',
@@ -64,7 +60,6 @@
         full: 'אין מספיק מקומות פנויים בטורניר.',
         already: 'הילד כבר רשום לטורניר.',
         mixed_currency: 'ילדים שגרים במדינות שונות נרשמים בנפרד.',
-        busy: 'התשלום כבר בדרך, רגע אחד.',
         paid: 'כדי לבטל הרשמה ששולמה דברו עם דולב.',
         generic: 'משהו השתבש. נסו שוב בעוד רגע.'
       }
@@ -90,20 +85,16 @@
       divisionLater: 'Division to be announced',
       registered: 'Registered',
       pending: 'Waiting for payment',
-      paying: 'Checking the payment',
       notRegistered: 'Not registered',
       join: 'Join on Chess.com',
       joinSoon: 'The tournament link will appear here soon',
-      pay: 'Pay now',
       cancel: 'Cancel registration',
       cancelAsk: (name) => `Cancel ${name}'s registration?`,
-      register: (total) => `Register and pay · ${total}`,
-      registerNoPay: (total) => `Register · ${total}`,
+      register: (total) => `Register · ${total}`,
       registerFree: 'Register',
       pickChild: 'Choose who is playing',
       working: 'One moment…',
       awaitingPay: 'The spot is saved. Dolev will let you know how to pay.',
-      paymentFailed: 'The spot is saved, but the payment page did not open. Please try again in a moment.',
       cancelled: 'The registration was cancelled.',
       promoRegister: 'Register',
       promoOpen: 'See the tournament',
@@ -128,7 +119,6 @@
         full: 'There are not enough spots left in this tournament.',
         already: 'This child is already registered.',
         mixed_currency: 'Children living in different countries register separately.',
-        busy: 'The payment is on its way, one moment.',
         paid: 'To cancel a paid registration, please talk to Dolev.',
         generic: 'Something went wrong. Please try again in a moment.'
       }
@@ -149,7 +139,6 @@
   // Set when a parent arrives from the landing page's Register button: the
   // first time the tournaments are drawn, the page scrolls to them.
   let wantScroll = false;
-  let pollTimer = null;
   let clockTimer = null;
 
   const copy = () => COPY[state.lang === 'en' ? 'en' : 'he'];
@@ -212,7 +201,6 @@
   function accept(data) {
     state.data = data;
     state.clockOffset = Number.isFinite(Date.parse(data.serverTime)) ? Date.parse(data.serverTime) - Date.now() : 0;
-    schedulePoll();
   }
 
   async function load() {
@@ -226,19 +214,6 @@
     }
   }
 
-  // After a payment the portal waits for PayMe's confirmation. Nothing is
-  // redrawn while a parent is in the middle of choosing.
-  function schedulePoll() {
-    clearTimeout(pollTimer);
-    const waiting = state.data?.tournaments.some((tournament) => tournament.entries.some((entry) => entry.paying));
-    if (!waiting || !state.signedIn) return;
-    pollTimer = setTimeout(async () => {
-      const choosing = Object.values(state.picked).some((set) => set.size) || root?.contains(document.activeElement);
-      if (choosing || state.busy) { schedulePoll(); return; }
-      await load();
-    }, 10000);
-  }
-
   async function act(tournamentId, path, body, onDone) {
     if (state.busy) return;
     state.busy = tournamentId;
@@ -248,10 +223,6 @@
       const data = await request(`/${tournamentId}/${path}`, body);
       accept(data);
       state.picked[tournamentId] = new Set();
-      if (data.payUrl) {
-        window.location.assign(data.payUrl);
-        return;
-      }
       state.notes[tournamentId] = onDone(data);
     } catch (error) {
       const t = copy();
@@ -262,18 +233,7 @@
   }
 
   function register(tournament) {
-    const t = copy();
-    const ids = [...picked(tournament.id)];
-    act(tournament.id, 'register', { studentIds: ids }, (data) => (
-      data.paymentFailed ? { tone: 'error', text: t.paymentFailed } : null
-    ));
-  }
-
-  function pay(tournament) {
-    const t = copy();
-    act(tournament.id, 'pay', {}, (data) => (
-      data.paymentFailed ? { tone: 'error', text: t.paymentFailed } : null
-    ));
+    act(tournament.id, 'register', { studentIds: [...picked(tournament.id)] }, () => null);
   }
 
   function cancel(tournament, entry) {
@@ -312,7 +272,7 @@
     const side = [];
     if (canPick && entry.fee.amount > 0) side.push(el('span', { class: 'pt-entry-fee' }, money(entry.fee.amount, entry.fee.currency)));
     if (entry.status === 'confirmed') side.push(pill(t.registered, 'ok'));
-    if (entry.status === 'pending') side.push(pill(entry.paying ? t.paying : t.pending, 'warn'));
+    if (entry.status === 'pending') side.push(pill(t.pending, 'warn'));
     if (entry.status === 'none' && !canPick) side.push(pill(t.notRegistered, 'mute'));
 
     const row = canPick
@@ -351,21 +311,10 @@
     return { entries, total, currency, ready };
   }
 
-  // One payment covers every child still waiting, so there is one button.
-  function payBar(tournament) {
-    const t = copy();
-    const pending = tournament.entries.filter((entry) => entry.status === 'pending');
-    if (!pending.length) return null;
-    if (!state.data.paymeReady) return el('p', { class: 'pt-note pt-note-ok', role: 'status' }, t.awaitingPay);
-    const fresh = pending.filter((entry) => !entry.paying);
-    const due = fresh.length ? fresh : pending;
-    const total = due.reduce((sum, entry) => sum + entry.fee.amount, 0);
-    return el('button', {
-      class: 'pt-btn pt-btn-gold pt-pay',
-      type: 'button',
-      disabled: Boolean(state.busy),
-      onclick: () => pay(tournament)
-    }, state.busy === tournament.id ? t.working : `${t.pay} · ${money(total, due[0].fee.currency)}`);
+  // A child waiting to pay: the school tells the family how.
+  function pendingNote(tournament) {
+    if (!tournament.entries.some((entry) => entry.status === 'pending')) return null;
+    return el('p', { class: 'pt-note pt-note-ok', role: 'status' }, copy().awaitingPay);
   }
 
   function registerBar(tournament) {
@@ -380,7 +329,7 @@
       : state.busy === tournament.id
         ? t.working
         : total > 0
-          ? (state.data.paymeReady ? t.register : t.registerNoPay)(money(total, currency))
+          ? t.register(money(total, currency))
           : t.registerFree;
     return el('div', { class: 'pt-bar' },
       pickable.length > 1 ? el('label', { class: 'pt-all' },
@@ -459,23 +408,22 @@
         el('div', { class: 'pt-meta' }, metaLine(tournament))),
       el('ul', { class: 'pt-entries' }, tournament.entries.map((entry) => entryRow(tournament, entry))),
       note ? el('p', { class: `pt-note pt-note-${note.tone}`, role: 'status' }, note.text) : null,
-      payBar(tournament),
+      pendingNote(tournament),
       registerBar(tournament),
       detailsBlock(tournament));
   }
 
   // In the personal area a coming tournament is an invitation, not a form:
   // a picture and the main facts. Pressing it opens the page that shows only
-  // the tournaments, where a family registers, pays and finds the way in.
+  // the tournaments, where a family registers and finds the way in.
   const REGISTER_PAGE = '/?register=tournament';
   const onRegisterPage = () => document.body.classList.contains('tournament-only');
 
   function promoCard(tournament) {
     const t = copy();
     const confirmed = tournament.entries.filter((entry) => entry.status === 'confirmed').map((entry) => entry.firstName);
-    const pending = tournament.entries.some((entry) => entry.status === 'pending');
     const canRegister = tournament.registrationOpen && tournament.spotsLeft !== 0 && tournament.entries.some((entry) => entry.status === 'none');
-    const action = pending ? t.pay : canRegister ? t.promoRegister : t.promoOpen;
+    const action = canRegister ? t.promoRegister : t.promoOpen;
     return el('a', { class: 'pt-card pt-promo', href: REGISTER_PAGE },
       el('span', { class: 'pt-promo-art' },
         el('img', { src: '/tournament/art/hero-mobile.jpg', alt: '', width: '1200', height: '612', loading: 'lazy' })),
@@ -574,7 +522,6 @@
         clockTimer = setInterval(tickCountdowns, 30000);
       } else {
         clearInterval(clockTimer);
-        clearTimeout(pollTimer);
         Object.assign(state, { data: null, picked: {}, notes: {}, busy: '', open: {} });
         render();
       }
@@ -583,7 +530,7 @@
     }
   }
 
-  // Back from the payment page, including through the browser's back button.
+  // Back through the browser's back button: the page may be stale.
   window.addEventListener('pageshow', (event) => {
     if (event.persisted && state.signedIn) {
       state.busy = '';

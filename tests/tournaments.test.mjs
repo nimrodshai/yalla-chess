@@ -1,16 +1,13 @@
 // Tournaments: family sign-in by a parent's phone, registering several
-// children, fees by country, the PayMe checkout, privacy between families,
-// and the school's side from divisions to published results. PayMe is a local
-// stub, as in payme.test.mjs.
+// children, fees by country, settling by hand, privacy between families, and
+// the school's side from divisions to published results.
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 
 import { devEnv, signIn, startServer } from './helpers.mjs';
 
 const ADMIN = '+972500000001';
-const MPL = 'MPL12345-ABCDEFGH-IJKLMNOP-QRSTUVWX';
 const PARENT = '+972521110001';
 const OTHER_PARENT = '+972521110002';
 const ABROAD_PARENT = '+12025550188';
@@ -19,36 +16,7 @@ function json(cookie, body, method = 'POST') {
   return { method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) };
 }
 
-function startStub() {
-  const state = { generated: [], sales: {}, next: 1 };
-  const server = createServer((req, res) => {
-    let raw = '';
-    req.on('data', (chunk) => { raw += chunk; });
-    req.on('end', () => {
-      const body = raw ? JSON.parse(raw) : {};
-      const send = (payload) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(payload)); };
-      if (req.url === '/api/generate-sale') {
-        state.generated.push(body);
-        const id = `SALE-${state.next++}`;
-        state.sales[id] = { seller_payme_id: MPL, sale_payme_id: id, transaction_id: body.transaction_id, sale_status: 'initial', sale_price: body.sale_price, sale_currency: body.currency };
-        return send({ status_code: 0, sale_url: `https://sandbox.payme.io/sale/${id}`, payme_sale_id: id, payme_sale_code: 77 });
-      }
-      if (req.url === '/api/get-sales') {
-        const items = body.sale_payme_id ? [state.sales[body.sale_payme_id]].filter(Boolean) : [];
-        return send({ status_code: 0, items_count: items.length, items });
-      }
-      return send({ status_code: 1, status_error_code: 1, status_error_details: 'no such call' });
-    });
-  });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
-    state,
-    base: `http://127.0.0.1:${server.address().port}/api`,
-    close: () => new Promise((done) => server.close(done))
-  })));
-}
-
 describe('tournaments', () => {
-  let stub;
   let server;
   let admin;
   let family;
@@ -71,12 +39,9 @@ describe('tournaments', () => {
   const newTournament = async (fields = {}) => (await staff('/tournaments', json(admin.cookie, {
     name: 'גביע יאללה', nameEn: 'Yalla Cup', startDate: '2099-03-01', startTime: '18:00', status: 'open', ...fields
   }))).tournament;
-  const connectPayme = () => staff('/payme', json(admin.cookie, { sellerId: MPL }, 'PUT'));
-  const disconnectPayme = () => staff('/payme', json(admin.cookie, { sellerId: '' }, 'PUT'));
 
   before(async () => {
-    stub = await startStub();
-    server = await startServer({ ...devEnv, PAYME_ENV: 'sandbox', PAYME_API_BASE: stub.base, RATE_LIMIT_CONTACT_PER_IP: '100' });
+    server = await startServer({ ...devEnv, RATE_LIMIT_CONTACT_PER_IP: '100' });
     admin = await signIn(server, ADMIN);
     kids.noa = await addStudent({ firstName: 'Noa', lastName: 'Levi', country: 'IL', age: 9, chesscomRating: 700, chesscomUsername: 'noa_levi', parentFirstName: 'Dana', parentLastName: 'Levi', parentPhone: PARENT });
     kids.tom = await addStudent({ firstName: 'Tom', lastName: 'Levi', country: 'ישראל', age: 13, parentPhone: PARENT });
@@ -89,7 +54,6 @@ describe('tournaments', () => {
 
   after(async () => {
     await server?.stop();
-    await stub?.close();
   });
 
   it('lets a parent sign in with the phone on the student, and only that phone', async () => {
@@ -117,12 +81,11 @@ describe('tournaments', () => {
     assert.deepEqual((await view(abroadFamily, tournament.id)).entries[0].fee, { amount: 10, currency: 'USD' });
   });
 
-  it('saves the seat and waits for payment while PayMe is not connected', async () => {
+  it('saves the seat and waits for the school to mark it paid', async () => {
     const tournament = await newTournament();
     const response = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.noa.id] });
     const body = await response.json();
     assert.equal(response.status, 200, JSON.stringify(body));
-    assert.equal(body.payUrl, '');
     const entry = body.tournaments.find((row) => row.id === tournament.id).entries.find((row) => row.studentId === kids.noa.id);
     assert.equal(entry.status, 'pending');
     assert.equal(entry.joinUrl, '', 'no Chess.com link before payment');
@@ -153,44 +116,30 @@ describe('tournaments', () => {
     assert.equal((await response.json()).error, 'closed');
   });
 
-  it('registers siblings together on one payment and confirms them when PayMe says paid', async () => {
-    await connectPayme();
-    try {
-      const tournament = await newTournament({ chesscomUrl: 'https://www.chess.com/play/tournament/1' });
-      const response = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.noa.id, kids.tom.id] });
-      const body = await response.json();
-      assert.equal(response.status, 200, JSON.stringify(body));
-      assert.match(body.payUrl, /sandbox\.payme\.io\/sale\//);
-      const generated = stub.state.generated.at(-1);
-      assert.equal(generated.sale_price, 4000);
-      assert.equal(generated.currency, 'ILS');
+  it('registers siblings together and confirms each once the school marks them paid', async () => {
+    const tournament = await newTournament({ chesscomUrl: 'https://www.chess.com/play/tournament/1' });
+    const response = await portal(family, `/${tournament.id}/register`, { studentIds: [kids.noa.id, kids.tom.id] });
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.deepEqual(body.tournaments.find((row) => row.id === tournament.id).entries.map((entry) => entry.status), ['pending', 'pending']);
 
-      // Paying again opens the same page rather than a second charge.
-      const count = stub.state.generated.length;
-      assert.equal((await (await portal(family, `/${tournament.id}/pay`, {})).json()).payUrl, body.payUrl);
-      assert.equal(stub.state.generated.length, count);
-
-      const saleId = body.payUrl.split('/').at(-1);
-      stub.state.sales[saleId].sale_status = 'completed';
-      const orderId = generated.transaction_id;
-      await staff(`/payme/sales/${orderId}/check`, json(admin.cookie, {}));
-
-      const after = await view(family, tournament.id);
-      assert.deepEqual(after.entries.map((entry) => entry.status), ['confirmed', 'confirmed']);
-      assert.equal(after.entries[0].joinUrl, 'https://www.chess.com/play/tournament/1');
-
-      // An entry fee is not a lesson payment.
-      assert.equal((await staff(`/payments?studentId=${kids.noa.id}`)).payments.length, 0);
-      const detail = await staff(`/tournaments/${tournament.id}`);
-      assert.deepEqual(detail.tournament.income, { ILS: 40 });
-
-      // A paid seat is not cancelled from the portal.
-      const cancel = await portal(family, `/${tournament.id}/cancel`, { studentId: kids.noa.id });
-      assert.equal(cancel.status, 409);
-      assert.equal((await cancel.json()).error, 'paid');
-    } finally {
-      await disconnectPayme();
+    for (const registration of (await staff(`/tournaments/${tournament.id}`)).registrations) {
+      await staff(`/tournaments/${tournament.id}/registrations/${registration.id}`, json(admin.cookie, { settled: true, paymentMethod: 'grow' }, 'PATCH'));
     }
+
+    const after = await view(family, tournament.id);
+    assert.deepEqual(after.entries.map((entry) => entry.status), ['confirmed', 'confirmed']);
+    assert.equal(after.entries[0].joinUrl, 'https://www.chess.com/play/tournament/1');
+
+    // An entry fee is not a lesson payment.
+    assert.equal((await staff(`/payments?studentId=${kids.noa.id}`)).payments.length, 0);
+    const detail = await staff(`/tournaments/${tournament.id}`);
+    assert.deepEqual(detail.tournament.income, { ILS: 40 });
+
+    // A paid seat is not cancelled from the portal.
+    const cancel = await portal(family, `/${tournament.id}/cancel`, { studentId: kids.noa.id });
+    assert.equal(cancel.status, 409);
+    assert.equal((await cancel.json()).error, 'paid');
   });
 
   it('lets the school settle a payment by hand', async () => {
@@ -287,20 +236,6 @@ describe('tournaments', () => {
     assert.equal(saved.status, 200);
     assert.equal((await server.fetch(`/api/business/tournaments/${tournament.id}/publish`, json(coach.cookie, {}))).status, 403);
     assert.equal((await server.fetch(`/api/business/tournaments/${tournament.id}`, json(coach.cookie, { status: 'closed' }, 'PATCH'))).status, 403);
-  });
-
-  it('does not reuse an entry-fee page as a lesson payment link', async () => {
-    await connectPayme();
-    try {
-      const tournament = await newTournament();
-      const registered = await (await portal(otherFamily, `/${tournament.id}/register`, { studentIds: [kids.ella.id] })).json();
-      assert.ok(registered.payUrl);
-      const lesson = await staff('/payme/sales', json(admin.cookie, { studentId: kids.ella.id, amount: 20, currency: 'ILS' }));
-      assert.equal(lesson.reused, false);
-      assert.notEqual(lesson.sale.saleUrl, registered.payUrl);
-    } finally {
-      await disconnectPayme();
-    }
   });
 
   it('tells anyone what the next tournament is, but not who is in it', async () => {

@@ -159,16 +159,6 @@ describe('nightly backup email', () => {
     assert.equal(stub.state.emails.length, 2);
   });
 
-  it('keeps the PayMe key out of the file', async () => {
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(`${server.dataDir}/yalla-chess.db`);
-    db.prepare("INSERT INTO meta (key, value) VALUES ('payme_seller_id', 'MPL-SECRET-KEY')").run();
-    db.close();
-    const { summary } = await run({ force: true });
-    assert.equal(summary.sent, true);
-    const body = stub.state.emails.at(-1).body;
-    assert.ok(!Buffer.from(body.attachments[1].content, 'base64').toString('utf8').includes('MPL-SECRET-KEY'));
-  });
 });
 
 describe('nightly backup email, not set up', () => {
