@@ -629,6 +629,21 @@ describe('business API', () => {
     assert.equal((await server.fetch('/api/business/teachers', json(teacher.cookie, { name: 'Twin', phone: '+972 50 123 4567' }))).status, 409);
     assert.equal((await server.fetch(`/api/business/teachers/${created.teacher.id}`, json(teacher.cookie, { phone: 'call me' }, 'PATCH'))).status, 400);
 
+    // Where the teacher is and when they can teach, on their own clock:
+    // overlapping hours are one window and a window that ends before it
+    // starts is dropped. Another edit leaves them as they were.
+    assert.deepEqual(created.teacher.availability, []);
+    const hours = await (await server.fetch(`/api/business/teachers/${created.teacher.id}`, json(teacher.cookie, {
+      timezone: 'America/New_York',
+      availability: [{ weekday: 3, startTime: '18:00', endTime: '21:00' }, { weekday: 1, startTime: '09:00', endTime: '12:00' }, { weekday: 1, startTime: '11:00', endTime: '14:00' }, { weekday: 2, startTime: '20:00', endTime: '08:00' }]
+    }, 'PATCH'))).json();
+    assert.equal(hours.teacher.timezone, 'America/New_York');
+    assert.deepEqual(hours.teacher.availability, [{ weekday: 1, startTime: '09:00', endTime: '14:00' }, { weekday: 3, startTime: '18:00', endTime: '21:00' }]);
+    await server.fetch(`/api/business/teachers/${created.teacher.id}`, json(teacher.cookie, { notes: 'Openings' }, 'PATCH'));
+    const kept = (await list()).find((entry) => entry.id === created.teacher.id);
+    assert.equal(kept.timezone, 'America/New_York');
+    assert.equal(kept.availability.length, 2);
+
     await server.fetch('/api/business/groups/rookies/profile', json(teacher.cookie, { teacher: 'Maya' }, 'PATCH'));
     const renamed = await server.fetch(`/api/business/teachers/${created.teacher.id}`, json(teacher.cookie, { name: 'Maya Cohen' }, 'PATCH'));
     assert.equal(renamed.status, 200);

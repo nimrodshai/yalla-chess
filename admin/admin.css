@@ -347,6 +347,12 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .schedule-row { display: grid; grid-template-columns: 1fr 110px 90px 36px; gap: 6px; align-items: center; }
 .schedule-row select, .schedule-row input { height: 36px; border: 1px solid var(--line-strong); border-radius: 9px; padding: 0 8px; }
 .schedule-row.time-range { grid-template-columns: 1fr 110px 110px 36px; }
+.availability-school { color: var(--muted); }
+.week-hours { display: flex; flex-direction: column; }
+.week-hours-day { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.week-hours-day:last-child { border-bottom: 0; }
+.week-hours-day.off .week-hours-name { color: var(--muted); }
+.week-hours-name { width: 84px; flex-shrink: 0; font-weight: 600; }
 .price-rows { display: flex; flex-direction: column; gap: 8px; }
 .price-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 140px 36px; gap: 6px; align-items: center; }
 /* Each price is its own box; anything that belongs to it sits inside. */

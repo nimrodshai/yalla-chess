@@ -434,6 +434,57 @@
     return node;
   }
 
+  // A zone as the dropdown names it, without the offset: "ארה״ב – ניו יורק".
+  function timezoneName(zone) {
+    const he = window.I18N.locale.startsWith('he');
+    const entry = [...TIMEZONES, ...OTHER_TIMEZONES].find(([name]) => name === zone);
+    return entry ? (he ? entry[1] : entry[2]) : zone;
+  }
+
+  // How many minutes a zone is ahead of UTC at a given moment.
+  function zoneMinutesAhead(zone, date) {
+    const parts = {};
+    for (const part of new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(date)) parts[part.type] = Number(part.value);
+    return Math.round((Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - date.getTime()) / 60000);
+  }
+
+  // Weekly windows written on one clock, as they fall on another: a teacher
+  // in New York free on Monday 18:00-23:00 is free in Israel from Tuesday
+  // 01:00 to 06:00. The next occurrence of each weekday is the reference, so
+  // the hour is the one summer or winter time gives right now. A window that
+  // crosses midnight on the other clock becomes two, the first ending 24:00.
+  function availabilityInZone(rows, fromZone, toZone) {
+    if (!rows?.length || !fromZone || !toZone || fromZone === toZone) return rows || [];
+    try {
+      const now = new Date();
+      const minutes = (clock) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+      const clock = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+      const moved = [];
+      for (const row of rows) {
+        const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+        day.setUTCDate(day.getUTCDate() + ((row.weekday - day.getUTCDay() + 7) % 7));
+        const wall = day.getTime() + minutes(row.startTime) * 60000;
+        let instant = wall - zoneMinutesAhead(fromZone, new Date(wall)) * 60000;
+        instant = wall - zoneMinutesAhead(fromZone, new Date(instant)) * 60000;
+        const local = new Date(instant + zoneMinutesAhead(toZone, new Date(instant)) * 60000);
+        const start = local.getUTCHours() * 60 + local.getUTCMinutes();
+        const end = start + minutes(row.endTime) - minutes(row.startTime);
+        moved.push({ weekday: local.getUTCDay(), start, end: Math.min(end, 1440) });
+        if (end > 1440) moved.push({ weekday: (local.getUTCDay() + 1) % 7, start: 0, end: end - 1440 });
+      }
+      moved.sort((a, b) => a.weekday - b.weekday || a.start - b.start);
+      const merged = [];
+      for (const row of moved) {
+        const last = merged[merged.length - 1];
+        if (last && last.weekday === row.weekday && row.start <= last.end) last.end = Math.max(last.end, row.end);
+        else merged.push(row);
+      }
+      return merged.map((row) => ({ weekday: row.weekday, startTime: clock(row.start), endTime: clock(row.end) }));
+    } catch {
+      return rows;
+    }
+  }
+
   function checkbox(name, checked, label) {
     const box = h('input', { type: 'checkbox', name });
     box.checked = Boolean(checked);
@@ -1158,7 +1209,7 @@
   window.UI = {
     messageStatusBadge,
     h, append, clear, api, toast, modal, confirmDialog, field, input, phoneInput, fmtPhone, timezoneSelect, textarea, select, enumSelect, methodFields, methodText, teacherSelect, checkbox, formValues, errorBox,
-    scheduleEditor, availabilityEditor, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf,
+    scheduleEditor, availabilityEditor, availabilityInZone, timezoneName, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf,
     initials, scheduleText, availabilityText, ratingsText, statusBadge, board, animateBoard, gameChips, suggestedGame, nextLesson, composeMessage, paymentDialog, pageHead, card, stat, empty, link, masonry, t, guard: guarded
   };
 })();

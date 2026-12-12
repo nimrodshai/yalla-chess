@@ -3,7 +3,13 @@
 (function () {
   'use strict';
   window.VIEWS = window.VIEWS || {};
-  const { h, api, t, initials, modal, field, input, phoneInput, fmtPhone, textarea, select, formValues, errorBox, toast, confirmDialog, card, stat, empty, link, fmtDate, fmtMoney, fmtMonth, statusBadge, todayIso } = window.UI;
+  const { h, api, t, initials, modal, field, input, phoneInput, fmtPhone, textarea, select, formValues, errorBox, toast, confirmDialog, card, stat, empty, link, fmtDate, fmtMoney, fmtMonth, statusBadge, todayIso, timezoneSelect, timezoneName, availabilityEditor, availabilityInZone, availabilityText } = window.UI;
+
+  // A teacher's hours are written on the teacher's own clock; everyone
+  // reading them wants the school's, which is the one lessons are set by.
+  const schoolZone = () => window.SETTINGS.businessTimezone || 'Asia/Jerusalem';
+  const zoneOf = (teacher) => teacher?.timezone || schoolZone();
+  const onSchoolClock = (rows, zone) => availabilityInZone(rows || [], zone || schoolZone(), schoolZone());
 
   window.VIEWS.teachers = async ({ id, query, refresh }) => {
     // A teacher has one page here: their own.
@@ -46,7 +52,8 @@
           h('span', { class: 'avatar ink', style: { width: '30px', height: '30px', fontSize: '12px', borderRadius: '9px', flexShrink: 0 } }, initials(teacher.name)),
           h('a', { class: 'strong', href: `#/teachers/${teacher.id}`, onclick: stop }, teacher.name)
         ),
-        teacher.notes ? h('div', { class: 'muted tiny teacher-notes', title: teacher.notes }, teacher.notes) : null
+        teacher.notes ? h('div', { class: 'muted tiny teacher-notes', title: teacher.notes }, teacher.notes) : null,
+        teacher.availability?.length ? h('div', { class: 'muted tiny teacher-hours' }, availabilityText(onSchoolClock(teacher.availability, teacher.timezone))) : null
       ),
       h('td', { class: 'center' }, teacher.phone ? h('a', { class: 'link', href: `https://wa.me/${teacher.phone.replace(/\D/g, '')}`, target: '_blank', rel: 'noopener', dir: 'ltr', onclick: stop }, fmtPhone(teacher.phone)) : h('span', { class: 'muted' }, '—')),
       h('td', { class: 'center' }, teacher.email ? h('a', { class: 'link', href: `mailto:${teacher.email}`, dir: 'ltr', onclick: stop }, teacher.email) : h('span', { class: 'muted' }, '—')),
@@ -67,6 +74,21 @@
       title: teacher ? `${t('editTeacher')}: ${teacher.name}` : t('newTeacher'),
       size: 'modal-sm',
       body: (dialog) => {
+        const zone = timezoneSelect('timezone', teacher?.timezone || '', { blank: t('schoolTimezone') });
+        const availability = availabilityEditor(teacher?.availability || []);
+        // The hours as typed are the teacher's; this line says what they
+        // come to on the school's clock, and follows every change.
+        const onSchool = h('div', { class: 'availability-school small' });
+        const showOnSchool = () => {
+          const rows = availability.read().filter((row) => row.endTime > row.startTime);
+          const away = zone.value && zone.value !== schoolZone();
+          onSchool.hidden = !(away && rows.length);
+          onSchool.textContent = away && rows.length ? t('teacherAvailabilitySchool', { hours: availabilityText(onSchoolClock(rows, zone.value)) }) : '';
+        };
+        zone.addEventListener('change', showOnSchool);
+        availability.addEventListener('change', showOnSchool);
+        availability.addEventListener('input', showOnSchool);
+        showOnSchool();
         const form = h('form', { class: 'form' },
           field(t('name'), input('name', teacher?.name || '', { required: true, maxlength: 120 })),
           field(t('phone'), phoneInput('phone', teacher?.phone || ''), { hint: t('teacherPhoneHint') }),
@@ -75,6 +97,8 @@
             field(t('hourlyRate'), h('input', { name: 'hourlyRate', type: 'number', min: 0, step: 'any', dir: 'ltr', value: teacher?.hourlyRate ?? '' }), { hint: t('hourlyRateHint') }),
             field(t('currency'), select('currency', window.VOCAB.currencies, teacher?.currency || window.SETTINGS.defaultCurrency || 'ILS'))
           ),
+          field(t('teacherTimezone'), zone),
+          field(t('teacherAvailability'), h('div', { class: 'stack' }, availability, onSchool), { hint: t('teacherAvailabilityHint') }),
           field(t('notes'), textarea('notes', teacher?.notes || '', { rows: 3, placeholder: t('teacherNotesPlaceholder') })),
           h('div', { class: 'form-actions' },
             h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, t('cancel')),
@@ -84,8 +108,11 @@
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
           try {
-            if (teacher) await api(`/teachers/${teacher.id}`, { method: 'PATCH', body: formValues(form) });
-            else await api('/teachers', { method: 'POST', body: formValues(form) });
+            // The rows' own inputs are read by the editor, not sent one by one.
+            const { weekday, startTime, endTime, ...values } = formValues(form);
+            values.availability = availability.read();
+            if (teacher) await api(`/teachers/${teacher.id}`, { method: 'PATCH', body: values });
+            else await api('/teachers', { method: 'POST', body: values });
             toast(t('saved'), 'success');
             dialog.close();
             refresh();
@@ -134,6 +161,26 @@
       ),
       admin ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => teacherForm(teacher, refresh) }, t('edit')) : null
     ));
+
+    // The week on the school's clock, a row per day. A teacher somewhere
+    // else also gets the hours as they were given, on their own clock.
+    const away = zoneOf(teacher) !== schoolZone();
+    const hours = onSchoolClock(teacher.availability, teacher.timezone);
+    const availabilityCard = card(t('teacherAvailability'), hours.length
+      ? h('div', { class: 'stack' },
+        h('div', { class: 'week-hours' }, t('weekdays').map((name, weekday) => {
+          const windows = hours.filter((row) => row.weekday === weekday);
+          return h('div', { class: `week-hours-day${windows.length ? '' : ' off'}` },
+            h('span', { class: 'week-hours-name' }, name),
+            windows.length
+              ? h('span', { class: 'chips' }, windows.map((row) => h('span', { class: 'chip', dir: 'ltr' }, `${row.startTime}–${row.endTime}`)))
+              : h('span', { class: 'muted' }, '—'));
+        })),
+        away ? h('div', { class: 'muted small' }, t('teacherAvailabilityOwn', { tz: timezoneName(zoneOf(teacher)), hours: availabilityText(teacher.availability) })) : null)
+      : h('div', { class: 'row-between' },
+        h('span', { class: 'muted' }, t('teacherNoAvailability')),
+        admin ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => teacherForm(teacher, refresh) }, t('setAvailability')) : null),
+      { sub: t('teacherAvailabilitySub', { tz: timezoneName(schoolZone()) }) });
 
     // ‹ is always back in time and › forward, in both languages, as on the
     // calendar's week buttons.
@@ -207,6 +254,7 @@
     return h('div', null,
       admin ? h('div', { class: 'breadcrumb' }, link('#/teachers', t('navTeachers')), '›', teacher.name) : null,
       head,
+      h('div', { style: { marginTop: '16px' } }, availabilityCard),
       h('div', { class: 'row-between', style: { margin: '20px 0 12px' } }, h('h2', { class: 'card-title', style: { margin: 0 } }, t('teacherPayTitle')), monthNav),
       noRate,
       stats,
