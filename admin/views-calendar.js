@@ -182,7 +182,9 @@
           occurrence.groupId ? h('a', { class: 'btn btn-sm', href: `#/groups/${occurrence.groupId}`, onclick: () => api_.close() }, t('group')) : null,
           occurrence.loggedLessonId
             ? h('a', { class: 'btn btn-sm', href: `#/lessons/${occurrence.loggedLessonId}`, onclick: () => api_.close() }, t('viewSummary'))
-            : h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => { api_.close(); window.VIEWS.logLesson({ occurrence: occurrence.key, slot: occurrence, durationMinutes: occurrence.durationMinutes, suggestedGame: occurrence.suggestedGame, onSaved: refresh }); } }, t('logThisLesson')),
+            : window.UI.hasStarted(occurrence)
+            ? h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => { api_.close(); window.VIEWS.logLesson({ occurrence: occurrence.key, slot: occurrence, durationMinutes: occurrence.durationMinutes, suggestedGame: occurrence.suggestedGame, onSaved: refresh }); } }, t('logThisLesson'))
+            : occurrence.studentIds.length ? h('span', { class: 'muted small' }, t('logAfterStart')) : null,
           occurrence.studentIds.length === 1 ? h('button', { class: 'btn btn-sm btn-wa', type: 'button', onclick: () => { api_.close(); composeMessage({ kind: 'lesson_reminder', studentId: occurrence.studentIds[0], occurrenceKey: occurrence.key, reference: `${occurrence.key}:${occurrence.studentIds[0]}`, name: occurrence.title, onSent: refresh }); } }, t('sendReminder')) : null,
           occurrence.leadId && window.APP.isAdmin ? h('a', { class: 'btn btn-sm', href: `#/leads/${occurrence.leadId}`, onclick: () => api_.close() }, t('leadFor')) : null
         ),

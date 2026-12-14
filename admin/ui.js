@@ -762,6 +762,13 @@
     return `${get('year')}-${get('month')}-${get('day')}`;
   }
 
+  // Whether a calendar lesson has started: only then can it be summarized.
+  // A summary written ahead lands on a lesson that has not been given, and
+  // the real lesson then shows as already summarized.
+  function hasStarted(occurrence) {
+    return !occurrence?.startAt || occurrence.startAt <= new Date().toISOString();
+  }
+
   function addDays(iso, days) {
     const [year, month, day] = iso.split('-').map(Number);
     const date = new Date(Date.UTC(year, month - 1, day + days));
@@ -1107,7 +1114,7 @@
         h('div', null, t('nextLessonIn', { when: fmtDateTime(occurrence.startAt, tz) }),
           timezone && timezone !== tz ? h('span', { class: 'small' }, ` (${t('inParentTime', { time: fmtDateTime(occurrence.startAt, timezone) })})`) : null),
         suggestedGame(occurrence)),
-      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.VIEWS.logLesson({ occurrence: occurrence.key, slot: occurrence, durationMinutes: occurrence.durationMinutes, suggestedGame: occurrence.suggestedGame, onSaved }) }, t('logThisLesson')));
+      hasStarted(occurrence) ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => window.VIEWS.logLesson({ occurrence: occurrence.key, slot: occurrence, durationMinutes: occurrence.durationMinutes, suggestedGame: occurrence.suggestedGame, onSaved }) }, t('logThisLesson')) : null);
   }
 
   function gameChips(lesson, { withFreeText = true } = {}) {
@@ -1209,7 +1216,7 @@
   window.UI = {
     messageStatusBadge,
     h, append, clear, api, toast, modal, confirmDialog, field, input, phoneInput, fmtPhone, timezoneSelect, textarea, select, enumSelect, methodFields, methodText, teacherSelect, checkbox, formValues, errorBox,
-    scheduleEditor, availabilityEditor, availabilityInZone, timezoneName, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf,
+    scheduleEditor, availabilityEditor, availabilityInZone, timezoneName, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf, hasStarted,
     initials, scheduleText, availabilityText, ratingsText, statusBadge, board, animateBoard, gameChips, suggestedGame, nextLesson, composeMessage, paymentDialog, pageHead, card, stat, empty, link, masonry, t, guard: guarded
   };
 })();

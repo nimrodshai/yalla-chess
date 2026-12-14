@@ -209,6 +209,77 @@ describe('lesson summaries from Zoom', () => {
     assert.equal((await edited.json()).lesson.aiSummary, SUMMARY.summary);
   });
 
+  it('does not give a lesson the transcript of the one before it on the same Zoom link', async () => {
+    const first = await createStudent('Gil');
+    const second = await createStudent('Tal');
+    // 16:00 and 16:45 in Israel are 14:00 and 14:45 UTC, 45 minutes each.
+    await createLesson(first.id, '2026-11-11', '16:00');
+    await createLesson(second.id, '2026-11-11', '16:45');
+    // The first lesson's meeting opened late, inside the second's window,
+    // and the second has no transcript (yet).
+    stub.state.instances = [{ uuid: 'inst-first', start_time: '2026-11-11T14:20:00Z', transcript: TRANSCRIPT }];
+
+    const result = await run('2026-11-11T16:00:00Z');
+    assert.equal(result.filled, 1, JSON.stringify(result));
+    assert.equal((await lessonsOf(first.id)).length, 1);
+    assert.equal((await lessonsOf(second.id)).length, 0);
+
+    stub.state.instances.push({ uuid: 'inst-second', start_time: '2026-11-11T14:46:00Z', transcript: TRANSCRIPT });
+    assert.equal((await run('2026-11-11T17:00:00Z')).filled, 1);
+    const [lesson] = await lessonsOf(second.id);
+    assert.equal(lesson.zoomMeetingUuid, 'inst-second');
+  });
+
+  it('keeps one lesson per slot when a teacher saves a summary after Zoom did', async () => {
+    const student = await createStudent('Lia');
+    await createLesson(student.id, '2026-11-12', '10:00');
+    stub.state.instances = [{ uuid: 'inst-D', start_time: '2026-11-12T08:00:00Z', transcript: TRANSCRIPT }];
+    assert.equal((await run('2026-11-12T09:30:00Z')).filled, 1);
+
+    // The teacher's form was open since before: what they wrote goes on top
+    // of the lesson Zoom logged, and what they left empty stays.
+    const summary = { date: '2026-11-12', startTime: '10:00', kind: 'private', studentIds: [student.id], topic: 'Forks', homework: '', nextSteps: '' };
+    const saved = await server.fetch('/api/business/lessons', json(admin.cookie, summary));
+    assert.equal(saved.status, 200, await saved.clone().text());
+    const lessons = await lessonsOf(student.id);
+    assert.equal(lessons.length, 1);
+    assert.equal(lessons[0].topic, 'Forks');
+    assert.equal(lessons[0].homework, 'Three pin puzzles');
+    assert.equal(lessons[0].aiSummary, SUMMARY.summary);
+
+    // A second summary for the same slot is refused.
+    const again = await server.fetch('/api/business/lessons', json(admin.cookie, { ...summary, topic: 'Skewers' }));
+    assert.equal(again.status, 409);
+    assert.equal((await lessonsOf(student.id)).length, 1);
+  });
+
+  it('refuses a summary for a lesson that has not started, and moves the tag with the topic', async () => {
+    const student = await createStudent('Omer');
+    // The suite's clock is 2 December 2026.
+    const ahead = await server.fetch('/api/business/lessons', json(admin.cookie, { date: '2026-12-10', startTime: '19:30', kind: 'private', studentIds: [student.id], topic: 'Greek gift' }));
+    assert.equal(ahead.status, 400);
+    assert.match((await ahead.json()).error, /not started/);
+    assert.equal((await lessonsOf(student.id)).length, 0);
+
+    const saved = await server.fetch('/api/business/lessons', json(admin.cookie, { date: '2026-11-26', startTime: '19:30', kind: 'private', studentIds: [student.id], topic: 'Greek gift' }));
+    assert.equal(saved.status, 200, await saved.clone().text());
+    const { lesson } = await saved.json();
+    assert.deepEqual(lesson.topics, ['Greek gift']);
+
+    // The form sends the tags back as they were; they were only the topic.
+    const edited = await server.fetch(`/api/business/lessons/${lesson.id}`, json(admin.cookie, { topic: 'Marshall vs. Capablanca 1918', topics: 'Greek gift' }, 'PATCH'));
+    assert.deepEqual((await edited.json()).lesson.topics, ['Marshall vs. Capablanca 1918']);
+
+    // Tags the teacher chose stay when the topic changes again.
+    await server.fetch(`/api/business/lessons/${lesson.id}`, json(admin.cookie, { topics: 'Openings, Ruy Lopez' }, 'PATCH'));
+    const kept = await server.fetch(`/api/business/lessons/${lesson.id}`, json(admin.cookie, { topic: 'The Marshall attack', topics: 'Openings, Ruy Lopez' }, 'PATCH'));
+    assert.deepEqual((await kept.json()).lesson.topics, ['Openings', 'Ruy Lopez']);
+
+    // An edit cannot move the lesson to a day that has not come.
+    const moved = await server.fetch(`/api/business/lessons/${lesson.id}`, json(admin.cookie, { date: '2026-12-10' }, 'PATCH'));
+    assert.equal(moved.status, 400);
+  });
+
   it('leaves a meeting that was not a lesson, and lessons without a meeting number', async () => {
     const student = await createStudent('Maya');
     await createLesson(student.id, '2026-11-10', '09:00');

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   window.VIEWS = window.VIEWS || {};
-  const { h, api, t, card, empty, fmtDate, statusBadge, link, modal, field, input, textarea, select, enumSelect, formValues, errorBox, toast, todayIso, composeMessage, confirmDialog } = window.UI;
+  const { h, api, t, card, empty, fmtDate, statusBadge, link, modal, field, input, textarea, select, enumSelect, formValues, errorBox, toast, todayIso, composeMessage, confirmDialog, weekdayOf, addDays } = window.UI;
 
   window.VIEWS.lessons = async ({ id, query, refresh }) => {
     if (id) return lessonDetail(id, refresh);
@@ -18,6 +18,7 @@
   // students win over anything read from the key, and the lesson lands in
   // the right month and matches its place in the calendar.
   function logLesson({ occurrence, slot, durationMinutes, suggestedGame, groupId, studentId, onSaved }) {
+    if (slot && !window.UI.hasStarted(slot)) { toast(t('lessonNotStarted'), 'error'); return null; }
     const defaults = {};
     if (groupId) defaults.groupId = groupId;
     if (studentId) { defaults.studentIds = [studentId]; defaults.kind = 'private'; }
@@ -41,7 +42,7 @@
     }
     const length = Number(durationMinutes) || window.APP.groups.find((group) => group.id === defaults.groupId)?.schedule?.find((row) => row.startTime === defaults.startTime && defaults.date && row.weekday === window.UI.weekdayOf(defaults.date))?.durationMinutes;
     if (length) defaults.durationMinutes = length;
-    return lessonForm({ defaults, suggestedGame, onSaved });
+    return lessonForm({ defaults, suggestedGame, onSaved, keepsDraft: Boolean(occurrence || slot) });
   }
 
   async function lessonList(query) {
@@ -159,7 +160,11 @@
   // A new summary being typed in is kept in this browser as it is typed, so
   // a dialog closed by a stray click opens again where it was left. Each
   // lesson (its date, time, group and students) has its own draft. Saving or
-  // Cancel drops it, and it is forgotten after two hours.
+  // Cancel drops it, and it is forgotten after two hours. Only a summary
+  // opened for one lesson on the calendar keeps a draft: a form opened from
+  // a group, a student or the lessons page is not about any one lesson yet,
+  // so a draft there would bring one week's summary back into the next
+  // one's form. That form asks before closing instead.
   const DRAFT_PREFIX = 'yallaChessLessonDraft.';
   const DRAFT_TTL_MS = 2 * 60 * 60 * 1000;
   const draftKeyFor = (defaults) => `${DRAFT_PREFIX}${[defaults.date, defaults.startTime, defaults.groupId, (defaults.studentIds || []).join(',')].map((part) => part || '').join('|')}`;
@@ -182,24 +187,43 @@
     try { localStorage.removeItem(key); } catch (error) { /* ignore */ }
   };
 
-  async function lessonForm({ lesson = null, defaults = {}, suggestedGame = null, onSaved }) {
-    const draftKey = lesson ? '' : draftKeyFor(defaults);
-    const draft = lesson ? null : readDraft(draftKey);
+  // The weekly lessons of a group, and the one held on a date's weekday (a
+  // group that does not meet that day gives its first).
+  const groupSchedule = (groupId) => window.APP.groups.find((entry) => entry.id === groupId)?.schedule || [];
+  const groupRowOn = (groupId, date) => {
+    const schedule = groupSchedule(groupId);
+    return schedule.find((row) => date && row.weekday === weekdayOf(date)) || schedule[0] || null;
+  };
+  // The last day up to today on which the group meets: a summary is nearly
+  // always for the lesson just given, not for the day it is written on.
+  const lastGroupDate = (groupId, today) => {
+    const weekdays = new Set(groupSchedule(groupId).map((row) => row.weekday));
+    for (let date = today, back = 0; weekdays.size && back < 7; date = addDays(date, -1), back += 1) {
+      if (weekdays.has(weekdayOf(date))) return date;
+    }
+    return today;
+  };
+
+  async function lessonForm({ lesson = null, defaults = {}, suggestedGame = null, onSaved, keepsDraft = false }) {
+    const drafted = !lesson && keepsDraft;
+    const draftKey = drafted ? draftKeyFor(defaults) : '';
+    const draft = drafted ? readDraft(draftKey) : null;
     const [studentsResponse, formerResponse, gamesResponse] = await Promise.all([api('/students'), api('/students?status=inactive'), api('/content?kind=game')]);
     // Students who have left are offered only for lessons from before they
     // left (or for an existing lesson), so a late summary can still name them.
     const leftBy = (student, date) => student.status === 'inactive' && (!student.leftAt || !date || student.leftAt < date);
     const allStudents = [...studentsResponse.students, ...formerResponse.students];
     const gameList = gamesResponse.content.slice().sort((a, b) => a.title.localeCompare(b.title));
-    const l = lesson || { date: todayIso(window.SETTINGS.businessTimezone), startTime: '', durationMinutes: 60, kind: 'group', groupId: '', studentIds: [], attendance: {}, status: 'held', ...defaults, ...(draft?.values || {}) };
+    const today = todayIso(window.SETTINGS.businessTimezone);
+    const l = lesson || { date: defaults.groupId ? lastGroupDate(defaults.groupId, today) : today, startTime: '', durationMinutes: 60, kind: 'group', groupId: '', studentIds: [], attendance: {}, status: 'held', ...defaults, ...(draft?.values || {}) };
     if (draft) Object.assign(l, { studentIds: draft.studentIds || [], attendance: draft.attendance || {}, priceChoices: draft.priceChoices || {}, gameRefs: draft.gameRefs || [], topics: String(draft.values?.topics || '').split(',').map((topic) => topic.trim()).filter(Boolean) });
     if (l.groupId && !l.startTime) {
-      const group = window.APP.groups.find((entry) => entry.id === l.groupId);
-      if (group?.schedule?.[0]) { l.startTime = group.schedule[0].startTime; l.durationMinutes = group.schedule[0].durationMinutes; }
+      const row = groupRowOn(l.groupId, l.date);
+      if (row) { l.startTime = row.startTime; l.durationMinutes = row.durationMinutes; }
     }
     modal({
       title: lesson ? t('editLesson') : t('newLesson'),
-      keepsDraft: !lesson,
+      keepsDraft: drafted,
       body: (dialog) => {
         const attendanceState = { ...(l.attendance || {}) };
         // Set once the form exists; picks made by clicking call it too.
@@ -335,8 +359,9 @@
           renderAttendance();
         };
         groupSelect.addEventListener('change', () => {
-          const group = window.APP.groups.find((entry) => entry.id === groupSelect.value);
-          if (group?.schedule?.[0] && !form.startTime.value) { form.startTime.value = group.schedule[0].startTime; form.durationMinutes.value = group.schedule[0].durationMinutes; }
+          if (!lesson && !dateTouched && groupSelect.value) form.date.value = lastGroupDate(groupSelect.value, today);
+          const row = groupRowOn(groupSelect.value, form.date.value);
+          if (row && !form.startTime.value) { form.startTime.value = row.startTime; form.durationMinutes.value = row.durationMinutes; }
           rosterTouched = false;
           showOthers = false;
           sync();
@@ -350,7 +375,7 @@
           field(t('lessonKind'), kindSelect),
           groupField,
           field(t('lessonStatus'), select('status', [['held', t('lessonStatus.held')], ['cancelled', t('lessonStatus.cancelled')]], l.status)),
-          field(t('date'), h('input', { name: 'date', type: 'date', value: l.date || '', required: true })),
+          field(t('date'), h('input', { name: 'date', type: 'date', value: l.date || '', max: today, required: true })),
           field(t('time'), h('input', { name: 'startTime', type: 'time', value: l.startTime || '' })),
           field(t('duration'), h('input', { name: 'durationMinutes', type: 'number', min: 10, max: 300, step: 5, value: l.durationMinutes ?? 60 })),
           field(t('topicsTags'), input('topics', (l.topics || []).join(', ')), { full: true }),
@@ -364,13 +389,32 @@
           field(t('notes'), textarea('notes', l.notes || '', { rows: 2 }), { full: true }),
           field(t('attendance'), attendanceGrid, { full: true }),
           h('div', { class: 'form-actions form-actions-sticky' },
-            h('button', { class: 'btn', type: 'button', onclick: () => { if (!lesson) dropDraft(draftKey); dialog.close(); } }, t('cancel')),
+            h('button', { class: 'btn', type: 'button', onclick: () => { if (drafted) dropDraft(draftKey); dialog.close(); } }, t('cancel')),
             h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))
           )
         );
-        form.date.addEventListener('change', sync);
+        // A new group lesson moved to another day takes that day's time,
+        // unless the time was typed by hand (it is none of the group's own).
+        let dateTouched = Boolean(lesson || defaults.date);
+        // A tag that was only the topic over again follows the topic when it
+        // is changed, so an edited lesson is not left with the old one.
+        let topicWas = form.topic.value.trim();
+        form.topic.addEventListener('input', () => {
+          if (form.topics.value.trim() === topicWas) form.topics.value = form.topic.value.trim();
+          topicWas = form.topic.value.trim();
+        });
+        form.date.addEventListener('change', () => {
+          dateTouched = true;
+          const schedule = groupSchedule(groupSelect.value);
+          const row = schedule.find((entry) => form.date.value && entry.weekday === weekdayOf(form.date.value));
+          if (!lesson && row && (!form.startTime.value || schedule.some((entry) => entry.startTime === form.startTime.value))) {
+            form.startTime.value = row.startTime;
+            form.durationMinutes.value = row.durationMinutes;
+          }
+          sync();
+        });
         sync();
-        if (!lesson) {
+        if (drafted) {
           keepDraft = () => {
             if (!form.isConnected) return;
             writeDraft(draftKey, { values: formValues(form), studentIds: Array.from(selectedStudents), rosterTouched, attendance: attendanceState, priceChoices, gameRefs: pickedGames.map((game) => ({ id: game.id, title: game.title })) });
@@ -383,13 +427,19 @@
           h('button', { class: 'btn btn-xs btn-ghost', type: 'button', onclick: () => {
             dropDraft(draftKey);
             dialog.close();
-            lessonForm({ lesson, defaults, suggestedGame, onSaved });
+            lessonForm({ lesson, defaults, suggestedGame, onSaved, keepsDraft });
           } }, t('draftStartOver'))
         ));
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
           const values = formValues(form);
           values.studentIds = Array.from(selectedStudents);
+          if (values.status !== 'cancelled' && values.date > today) {
+            form.querySelector('.form-error')?.remove();
+            form.prepend(errorBox(t('lessonNotStarted')));
+            form.scrollIntoView({ block: 'start' });
+            return;
+          }
           if (!values.studentIds.length) {
             form.querySelector('.form-error')?.remove();
             form.prepend(errorBox(t('pickLessonStudents')));
@@ -404,7 +454,7 @@
           try {
             const response = lesson ? await api(`/lessons/${lesson.id}`, { method: 'PATCH', body: values }) : await api('/lessons', { method: 'POST', body: values });
             toast(t('saved'), 'success');
-            if (!lesson) dropDraft(draftKey);
+            if (drafted) dropDraft(draftKey);
             dialog.close();
             if (onSaved) onSaved(response.lesson);
           } catch (error) {
