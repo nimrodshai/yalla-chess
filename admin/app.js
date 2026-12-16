@@ -19,6 +19,7 @@
     languages: ['he', 'en', 'he_en'],
     parentLanguages: ['he', 'en'],
     sexes: ['girl', 'boy'],
+    parentSexes: ['female', 'male'],
     groupGenders: ['mixed', 'girls', 'boys'],
     lessonKinds: ['group', 'private', 'trial', 'makeup'],
     attendance: ['present', 'absent', 'late'],

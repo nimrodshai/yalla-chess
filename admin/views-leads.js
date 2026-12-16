@@ -170,6 +170,7 @@
         const form = h('form', { class: 'form' },
           field(t('parentFirstName'), input('parentFirstName', l.parentFirstName || '', { required: !l.childName })),
           field(t('parentLastName'), input('parentLastName', l.parentLastName || '')),
+          field(t('parentSex'), enumSelect('parentSex', window.VOCAB.parentSexes, 'parentSex', l.parentSex || '', { blank: '—' }), { hint: t('parentSexHint') }),
           field(t('parentPhone'), input('parentPhone', l.parentPhone || '', { dir: 'ltr', placeholder: '050-1234567', inputmode: 'tel' })),
           field(t('parentEmail'), input('parentEmail', l.parentEmail || '', { type: 'email', dir: 'ltr' })),
           field(t('childName'), input('childName', l.childName || '')),

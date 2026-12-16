@@ -591,6 +591,24 @@ describe('business API', () => {
     assert.equal(composed.message.recipientName, 'Mary Ann Smith');
   });
 
+  it('addresses the parent in Hebrew as a man or a woman, by what their details say', async () => {
+    const recommend = async (leadId) => (await (await server.fetch('/api/business/messages/compose', json(teacher.cookie, { kind: 'review_request', leadId }))).json()).message.body;
+    const lead = (await (await server.fetch('/api/business/leads', json(teacher.cookie, { parentFirstName: 'דנה', parentSex: 'female', childName: 'נועה', parentPhone: '+972500000779' }))).json()).lead;
+    assert.equal(lead.parentSex, 'female');
+    assert.match(await recommend(lead.id), /אם את מרוצה .* אם תוכלי לכתוב/);
+    const father = (await (await server.fetch(`/api/business/leads/${lead.id}`, json(teacher.cookie, { parentSex: 'male' }, 'PATCH'))).json()).lead;
+    assert.match(await recommend(father.id), /אם אתה מרוצה .* אם תוכל לכתוב/);
+    const unknown = (await (await server.fetch(`/api/business/leads/${lead.id}`, json(teacher.cookie, { parentSex: 'nope' }, 'PATCH'))).json()).lead;
+    assert.equal(unknown.parentSex, '');
+    assert.match(await recommend(unknown.id), /אם אתם מרוצים .* אם תוכלו לכתוב/);
+
+    const { addressBySex } = await import('../lib/business.mjs');
+    assert.equal(addressBySex('{מוזמן|מוזמנת} {parentName}', 'female'), 'מוזמנת {parentName}');
+    assert.equal(addressBySex('{מוזמן|מוזמנת}', ''), 'מוזמן/מוזמנת', 'with no third form an unknown parent gets both');
+    const student = (await (await server.fetch('/api/business/students', json(teacher.cookie, { firstName: 'Gal', parentFirstName: 'Roni', parentSex: 'male', parentPhone: '+972500000780' }))).json()).student;
+    assert.equal(student.parentSex, 'male');
+  });
+
   it('persists settings and uses them when composing', async () => {
     const updated = await server.fetch('/api/business/settings', json(teacher.cookie, { teacherName: 'Coach Test', templates: { custom: { he: 'שלום {parentName}, {notes} — {teacherName}' } } }, 'PUT'));
     assert.equal(updated.status, 200);

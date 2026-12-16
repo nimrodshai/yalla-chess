@@ -158,6 +158,7 @@
     const details = card(t('details'), h('div', { class: 'stack' },
       h('dl', { class: 'detail-grid' },
         detail(t('parentName'), student.parentName),
+        detail(t('parentSex'), student.parentSex ? t(`parentSex.${student.parentSex}`) : ''),
         detail(t('whatsapp'), student.parentPhone ? h('a', { href: `https://wa.me/${student.parentPhone.replace(/\D/g, '')}`, target: '_blank', rel: 'noopener', dir: 'ltr' }, student.parentPhone) : ''),
         detail(t('parentPhone2'), student.parentPhone2),
         detail(t('email'), student.parentEmail),
@@ -449,6 +450,7 @@
           field(t('parentLanguage'), parentLanguage, { hint: t('parentLanguageHint') }),
           field(t('parentFirstName'), input('parentFirstName', s.parentFirstName || '', { autocomplete: 'off' })),
           field(t('parentLastName'), input('parentLastName', s.parentLastName || '', { autocomplete: 'off' })),
+          field(t('parentSex'), enumSelect('parentSex', window.VOCAB.parentSexes, 'parentSex', s.parentSex || '', { blank: '—' }), { hint: t('parentSexHint') }),
           field(t('parentPhone'), input('parentPhone', s.parentPhone || '', { dir: 'ltr', placeholder: '050-1234567', inputmode: 'tel' }), { hint: t('wizPhoneHint') }),
           field(t('videoConsent'), enumSelect('videoConsent', window.VOCAB.recordingsConsents, 'recordingsConsent', s.videoConsent || '', { blank: t('recordingsConsent.none') })),
           field(t('audioConsent'), enumSelect('audioConsent', window.VOCAB.recordingsConsents, 'recordingsConsent', s.audioConsent || '', { blank: t('recordingsConsent.none') }))
