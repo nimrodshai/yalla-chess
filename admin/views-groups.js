@@ -68,7 +68,7 @@
     const group = window.APP.groups.find((entry) => entry.id === id);
     if (!group) return h('div', { class: 'card' }, empty(t('none')));
     const today = window.UI.todayIso(window.SETTINGS.businessTimezone);
-    const [lessonsResponse, studentsResponse, formerResponse, calendar] = await Promise.all([api(`/lessons?groupId=${id}&limit=100`), api('/students'), api('/students?status=inactive'), api(`/calendar?from=${today}&to=${window.UI.addDays(today, 14)}`)]);
+    const [lessonsResponse, studentsResponse, formerResponse, calendar] = await Promise.all([api(`/lessons?groupId=${id}&limit=100`), api('/students'), api('/students?status=inactive'), api(`/calendar?from=${today}&to=${window.UI.addDays(today, 30)}`)]);
     // The next lesson still to teach, with the game suggested for it.
     const now = new Date().toISOString();
     const nextLesson = calendar.occurrences.find((occurrence) => occurrence.groupId === id && occurrence.kind !== 'cancel' && !occurrence.loggedLessonId && occurrence.endAt > now);
@@ -129,6 +129,25 @@
       admin && h('button', { class: 'btn btn-xs', type: 'button', onclick: async () => { await api(`/students/${student.id}`, { method: 'PATCH', body: { status: 'active', groupIds: [...new Set([...student.groupIds, group.id])] } }); toast(t('saved'), 'success'); refresh(); } }, t('status.active'))
     ))), { count: group.waitlist.length }) : null;
 
+    // Children coming to one of the group's lessons for a trial. They are
+    // prospects, not members, so they are listed apart from the students.
+    const tz = window.SETTINGS.businessTimezone;
+    const trialSeats = calendar.occurrences
+      .filter((occurrence) => occurrence.groupId === id && occurrence.endAt > now)
+      .flatMap((occurrence) => (occurrence.trialGuests || []).map((guest) => ({ ...guest, startAt: occurrence.startAt })));
+    const trials = trialSeats.length ? card(t('trialsUpcoming'), h('div', { class: 'list' }, trialSeats.map((guest) => h('div', { class: 'list-item' },
+      h('div', { class: 'list-main' },
+        h('div', { class: 'list-title' }, admin ? link(`#/leads/${guest.leadId}`, guest.name) : guest.name, h('span', { class: 'badge badge-gold' }, t('kind.trial'))),
+        h('div', { class: 'list-sub' }, window.UI.fmtDateTime(guest.startAt, tz))
+      ),
+      admin && h('button', { class: 'btn btn-xs btn-ghost', type: 'button', title: t('delete'), onclick: async () => {
+        if (!(await confirmDialog(t('confirmRemoveTrial', { when: window.UI.fmtDateTime(guest.startAt, tz) })))) return;
+        await api(`/events/${guest.eventId}`, { method: 'DELETE' });
+        toast(t('deleted'));
+        refresh();
+      } }, '✕')
+    ))), { count: trialSeats.length }) : null;
+
     const topics = card(t('groupTopics'), group.topicsLearned.length ? h('div', { class: 'chips' }, group.topicsLearned.map((topic) => h('span', { class: 'chip' }, topic))) : empty(t('noTopics')), { count: group.topicsLearned.length });
 
     const lessons = card(t('groupLessons'), lessonsResponse.lessons.length ? h('div', { class: 'list' }, lessonsResponse.lessons.map((lesson) => h('div', { class: 'list-item clickable', onclick: () => { location.hash = `#/lessons/${lesson.id}`; } },
@@ -150,7 +169,7 @@
       // Short summary cards share a row and stretch to the same height; the
       // two lists below grow independently but start on the same line.
       h('div', { class: 'grid grid-2', style: { marginTop: '16px' } }, profileCard, topics),
-      h('div', { style: { marginTop: '16px' } }, window.UI.masonry([members, lessons, waitlist]))
+      h('div', { style: { marginTop: '16px' } }, window.UI.masonry([members, lessons, trials, waitlist]))
     );
   }
 
