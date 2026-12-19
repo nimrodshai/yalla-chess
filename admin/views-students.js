@@ -328,8 +328,18 @@
   // The countries most students come from, picked rather than typed. Older
   // records typed the name in either language; those read as the same
   // country, and any other name stays as it was.
-  const COUNTRIES = ['IL', 'CA', 'US'];
-  const COUNTRY_ALIASES = { IL: ['ישראל', 'israel'], CA: ['קנדה', 'canada'], US: ['ארצות הברית', 'ארה״ב', 'ארה"ב', 'usa', 'us', 'united states'] };
+  const COUNTRIES = ['IL', 'CA', 'US', 'GB', 'AU', 'DE', 'FR', 'NL', 'CH'];
+  const COUNTRY_ALIASES = {
+    IL: ['ישראל', 'israel'],
+    CA: ['קנדה', 'canada'],
+    US: ['ארצות הברית', 'ארה״ב', 'ארה"ב', 'usa', 'us', 'united states'],
+    GB: ['אנגליה', 'בריטניה', 'england', 'uk', 'united kingdom', 'great britain', 'britain'],
+    AU: ['אוסטרליה', 'australia'],
+    DE: ['גרמניה', 'germany', 'deutschland'],
+    FR: ['צרפת', 'france'],
+    NL: ['הולנד', 'netherlands', 'holland', 'the netherlands'],
+    CH: ['שווייץ', 'שוויץ', 'switzerland']
+  };
   const countryCode = (value) => {
     const name = String(value || '').trim();
     if (COUNTRIES.includes(name)) return name;

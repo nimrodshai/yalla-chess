@@ -44,7 +44,7 @@
         h('div', { style: { minWidth: '110px' } }, h('div', { class: 'strong small' }, fmtDate(occurrence.date, { weekday: 'short' })), h('span', { class: 'time-pill' }, fmtTime(occurrence.startAt, tz))),
         h('div', { class: 'list-main' },
           h('div', { class: 'list-title' }, occurrence.title, h('span', { class: 'badge' }, t(`kind.${occurrence.kind}`)), occurrence.conflicts?.length ? h('span', { class: 'badge badge-danger' }, t('conflict')) : null, occurrence.loggedLessonId ? h('span', { class: 'badge badge-sage' }, t('lessonStatus.held')) : null),
-          h('div', { class: 'list-sub' }, `${occurrence.durationMinutes} ${t('minutes')} · ${occurrence.students.join(', ')}`)
+          h('div', { class: 'list-sub' }, `${occurrence.durationMinutes} ${t('minutes')} · ${occurrence.students.join(', ')}${occurrence.trialGuests?.length ? ` · ${t('trialGuests')}: ${occurrence.trialGuests.map((guest) => guest.name).join(', ')}` : ''}`)
         )
       )))) : h('div', { class: 'card' }, empty(t('noEventsWeek')));
     } else {
@@ -154,7 +154,7 @@
             },
               h('div', { class: 'cal-slot-time' }, `${continued ? (window.I18N.lang === 'he' ? '↲ ' : '↳ ') : ''}${fmtTime(occurrence.startAt, tz)} · ${occurrence.durationMinutes}′`),
               h('div', { class: 'cal-slot-title' }, occurrence.title),
-              slotHeight >= 60 ? h('div', { class: 'cal-slot-sub' }, occurrence.kind === 'group' ? `${occurrence.students.length} ${t('students')}` : t(`kind.${occurrence.kind}`)) : null
+              slotHeight >= 60 ? h('div', { class: 'cal-slot-sub' }, occurrence.kind === 'group' ? `${occurrence.students.length} ${t('students')}${occurrence.trialGuests?.length ? ` + ${occurrence.trialGuests.length} ${t('kind.trial')}` : ''}` : t(`kind.${occurrence.kind}`)) : null
             );
           })
         ))
@@ -177,6 +177,9 @@
         occurrence.note ? h('div', { class: 'small' }, occurrence.note) : null,
         window.UI.suggestedGame(occurrence),
         occurrence.students.length ? h('div', { class: 'small' }, h('strong', null, `${t('students')}: `), occurrence.students.join(', ')) : null,
+        // Prospects sitting in on this lesson for a trial.
+        occurrence.trialGuests?.length ? h('div', { class: 'small' }, h('strong', null, `${t('trialGuests')}: `),
+          ...occurrence.trialGuests.flatMap((guest, index) => [index ? ', ' : '', window.APP.isAdmin ? h('a', { href: `#/leads/${guest.leadId}`, onclick: () => api_.close() }, guest.name) : guest.name])) : null,
         occurrence.zoomLink ? h('a', { class: 'small', href: occurrence.zoomLink, target: '_blank', rel: 'noopener', dir: 'ltr' }, occurrence.zoomLink) : null,
         h('div', { class: 'row' },
           occurrence.groupId ? h('a', { class: 'btn btn-sm', href: `#/groups/${occurrence.groupId}`, onclick: () => api_.close() }, t('group')) : null,

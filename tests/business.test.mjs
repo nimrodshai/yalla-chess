@@ -477,6 +477,56 @@ describe('business API', () => {
     assert.equal(patched.student.status, 'active');
   });
 
+  it('signs up several children of one parent as one prospect each', async () => {
+    const created = await (await server.fetch('/api/business/leads', json(teacher.cookie, {
+      parentFirstName: 'Siblings', parentPhone: '+972500000886', childName: 'First Child', childAge: 9, country: 'GB', language: 'en',
+      children: [{ childName: 'Second Child', childAge: 7, level: 'beginner' }, { childName: '', childAge: null }]
+    }))).json();
+    assert.equal(created.lead.childName, 'First Child');
+    assert.equal(created.siblings.length, 1, 'an empty child row is not a prospect');
+    const [second] = created.siblings;
+    assert.equal(second.childName, 'Second Child');
+    assert.equal(second.childAge, 7);
+    assert.equal(second.level, 'beginner');
+    assert.equal(second.parentPhone, created.lead.parentPhone, 'the parent details are shared');
+    assert.equal(second.country, 'GB');
+    assert.equal(second.chesscomRating, null, "the first child's details are not copied");
+
+    const detail = await (await server.fetch(`/api/business/leads/${created.lead.id}`, { headers: { Cookie: teacher.cookie } })).json();
+    assert.deepEqual(detail.siblings.map((entry) => entry.id), [second.id]);
+  });
+
+  it('seats a prospect in a group lesson for a trial', async () => {
+    const created = await (await server.fetch('/api/business/leads', json(teacher.cookie, {
+      parentFirstName: 'Trial', parentPhone: '+972500000885', childName: 'Trial Guest', childAge: 8
+    }))).json();
+    const lead = created.lead;
+    const week = await (await server.fetch('/api/business/calendar?from=2027-01-03&to=2027-01-09', { headers: { Cookie: teacher.cookie } })).json();
+    const slot = week.occurrences.find((occurrence) => occurrence.groupId === 'rookies' && occurrence.kind === 'group');
+    assert.ok(slot, 'the group has a lesson that week');
+    assert.deepEqual(slot.trialGuests, []);
+
+    const booked = await (await server.fetch('/api/business/events', json(teacher.cookie, { kind: 'trial', groupId: 'rookies', leadId: lead.id, date: slot.date, startTime: slot.startTime, durationMinutes: slot.durationMinutes }))).json();
+    const after = await (await server.fetch(`/api/business/calendar?from=${slot.date}&to=${slot.date}`, { headers: { Cookie: teacher.cookie } })).json();
+    const lessons = after.occurrences.filter((occurrence) => occurrence.groupId === 'rookies');
+    assert.equal(lessons.length, 1, 'the trial is in the group lesson, not a lesson of its own');
+    assert.deepEqual(lessons[0].trialGuests, [{ leadId: lead.id, eventId: booked.event.id, name: 'Trial Guest' }]);
+
+    const detail = await (await server.fetch(`/api/business/leads/${lead.id}`, { headers: { Cookie: teacher.cookie } })).json();
+    assert.equal(detail.trials.length, 1);
+    assert.equal(detail.trials[0].groupId, 'rookies');
+    assert.equal(detail.lead.trialAt, slot.startAt, 'the trial time follows the booking');
+
+    const invite = (await (await server.fetch('/api/business/messages/compose', json(teacher.cookie, { kind: 'trial_invite', leadId: lead.id }))).json()).message;
+    assert.match(invite.body, /Trial/);
+    assert.ok(!/\{(trialDate|time)\}/.test(invite.body) && !invite.body.includes(' ב- '), 'the invite names the trial day and hour');
+
+    await server.fetch(`/api/business/events/${booked.event.id}`, { method: 'DELETE', headers: { Cookie: teacher.cookie } });
+    const cleared = await (await server.fetch(`/api/business/leads/${lead.id}`, { headers: { Cookie: teacher.cookie } })).json();
+    assert.equal(cleared.lead.trialAt, '', 'dropping the trial clears its time');
+    assert.equal(cleared.trials.length, 0);
+  });
+
   it('keeps who referred a family, only while the source is a referral', async () => {
     const created = await (await server.fetch('/api/business/leads', json(teacher.cookie, {
       parentName: 'Referral Parent', parentPhone: '+972500000887', childName: 'Referral Child', source: 'referral', referredBy: 'Dana, Noa\'s mom'
