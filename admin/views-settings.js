@@ -122,7 +122,8 @@
 
     // Automatic WhatsApp reminders: off, trial or on, the quiet hours and
     // the reply a parent gets when they write to the reminders number. What
-    // is set up in Twilio comes from the server, never the values.
+    // is set up with Meta comes from the server, never the values; a
+    // template shows as set up once Meta approved it.
     const autoStatus = h('span', { class: 'autosave-status', 'aria-live': 'polite' });
     const auto = settings.autoMessages || {};
     const { whatsApp, lessonSummaries } = await api('/settings');

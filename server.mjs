@@ -43,7 +43,7 @@ import { forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessR
 import { familyStudents, handleFamilyTournaments, publicSignup, publicTournament } from './lib/tournaments.mjs';
 import { seedBusinessDemo } from './lib/business-seed.mjs';
 import { answerInbound, recordDeliveryStatus, runAutoMessages } from './lib/auto-messages.mjs';
-import { getWhatsAppConfig, isValidTwilioSignature } from './lib/whatsapp.mjs';
+import { getWhatsAppConfig, isValidMetaSignature, readWebhook, sendText as sendWhatsAppText } from './lib/whatsapp.mjs';
 import { forgetWaiting, runLessonSummaries } from './lib/lesson-summaries.mjs';
 import { runBackupEmail } from './lib/backup.mjs';
 import * as businessStore from './lib/business-db.mjs';
@@ -2172,12 +2172,6 @@ async function serveStatic(req, res, pathname) {
 
 // ------------------------------------------------- automatic WhatsApp
 
-// Where Twilio reports on each message sent; without a public origin there
-// is no address Twilio could reach, so no reports are asked for.
-function whatsAppStatusCallback() {
-  return config.publicOrigin ? `${config.publicOrigin}/api/whatsapp/status` : '';
-}
-
 let autoMessagesRunning = false;
 
 // Under the write lock, like any other change to the data; a run still in
@@ -2186,7 +2180,7 @@ async function runAutoMessagesOnce(now = new Date()) {
   if (autoMessagesRunning) return null;
   autoMessagesRunning = true;
   try {
-    return await withWriteLock(async () => runAutoMessages({ groups: await loadGroups(), now, statusCallback: whatsAppStatusCallback() }));
+    return await withWriteLock(async () => runAutoMessages({ groups: await loadGroups(), now }));
   } finally {
     autoMessagesRunning = false;
   }
@@ -2200,52 +2194,60 @@ function startAutoMessages() {
   setInterval(tick, 60_000).unref();
 }
 
-// A Twilio webhook: form fields, signed with the account's auth token over
-// the exact URL Twilio called. Anything unsigned is refused.
-async function readTwilioWebhook(req, res) {
+// Meta calls one address for everything about the number. A GET confirms
+// the address when it is set up in the app, with the verify token chosen
+// there; a POST carries delivery reports and messages people wrote, signed
+// with the app secret over the raw body. Anything unsigned is refused.
+async function handleWhatsAppWebhook(req, res, url) {
+  const whatsApp = getWhatsAppConfig();
+  if (req.method === 'GET') {
+    const challenge = url.searchParams.get('hub.challenge') || '';
+    const ok = whatsApp.verifyToken && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === whatsApp.verifyToken;
+    if (!ok) logWarn('whatsapp.webhook_rejected', { path: url.pathname, kind: 'subscribe' });
+    sendText(res, ok ? 200 : 403, ok ? challenge : 'Forbidden');
+    return;
+  }
+
   let raw;
   try {
-    raw = await readRequestBody(req, 64 * 1024);
+    raw = await readRequestBody(req, 256 * 1024);
   } catch (error) {
     sendText(res, error.statusCode || 400, 'Bad Request');
-    return null;
+    return;
   }
-  const params = Object.fromEntries(new URLSearchParams(raw));
-  const origin = config.publicOrigin || `http://${req.headers.host || '127.0.0.1'}`;
-  if (!isValidTwilioSignature({ url: `${origin}${req.url}`, params, signature: req.headers['x-twilio-signature'] }, getWhatsAppConfig().authToken)) {
-    logWarn('whatsapp.webhook_rejected', { path: req.url?.split('?')[0] });
+  if (!isValidMetaSignature({ body: raw, signature: req.headers['x-hub-signature-256'] }, whatsApp.appSecret)) {
+    logWarn('whatsapp.webhook_rejected', { path: url.pathname });
     sendText(res, 403, 'Forbidden');
-    return null;
+    return;
   }
-  return params;
-}
+  let payload;
+  try {
+    payload = JSON.parse(raw || '{}');
+  } catch {
+    sendText(res, 400, 'Bad Request');
+    return;
+  }
 
-async function handleWhatsAppStatus(req, res) {
-  const params = await readTwilioWebhook(req, res);
-  if (!params) return;
-  await withWriteLock(async () => recordDeliveryStatus({
-    sid: params.MessageSid || params.SmsSid || '',
-    status: String(params.MessageStatus || params.SmsStatus || '').toLowerCase(),
-    errorCode: params.ErrorCode || '',
-    errorMessage: params.ErrorMessage || ''
-  }));
+  const { statuses, messages } = readWebhook(payload);
+  const replies = await withWriteLock(async () => {
+    for (const status of statuses) recordDeliveryStatus(status);
+    // A parent wrote to the reminders number. Nobody reads it, so they get
+    // the automatic reply, or, when they asked to stop, are taken off the
+    // automatic messages and told so. Replying to someone who just wrote
+    // needs no approved template.
+    return messages.map((message) => {
+      logInfo('whatsapp.inbound', { from: message.from.slice(0, -4).replace(/\d/g, '•') + message.from.slice(-4) });
+      return { to: message.from, body: answerInbound({ from: message.from, body: message.body }) };
+    }).filter((reply) => reply.body);
+  });
+  for (const reply of replies) {
+    try {
+      await sendWhatsAppText(reply, whatsApp);
+    } catch (error) {
+      logWarn('whatsapp.reply_failed', { detail: error.message });
+    }
+  }
   sendText(res, 200, '');
-}
-
-const escapeXml = (value) => String(value).replace(/[<>&'"]/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[char]);
-
-// A parent wrote to the reminders number. Nobody reads it, so they get the
-// automatic reply, or, when they asked to stop, are taken off the automatic
-// messages and told so. The answer goes in the webhook's own TwiML
-// response: replying to someone who just wrote needs no approved template.
-async function handleWhatsAppInbound(req, res) {
-  const params = await readTwilioWebhook(req, res);
-  if (!params) return;
-  const from = String(params.From || '').replace(/^whatsapp:/, '');
-  logInfo('whatsapp.inbound', { from: from.slice(0, -4).replace(/\d/g, '•') + from.slice(-4) });
-  const reply = await withWriteLock(async () => answerInbound({ from, body: params.Body || '' }));
-  const twiml = reply ? `<Response><Message>${escapeXml(reply)}</Message></Response>` : '<Response/>';
-  sendText(res, 200, `<?xml version="1.0" encoding="UTF-8"?>${twiml}`, 'text/xml; charset=utf-8');
 }
 
 // Runs the automatic messages as if it were `now`, for tests.
@@ -2462,13 +2464,8 @@ async function handleRequest(req, res) {
     return;
   }
 
-  if (url.pathname === '/api/whatsapp/status' && req.method === 'POST') {
-    await handleWhatsAppStatus(req, res);
-    return;
-  }
-
-  if (url.pathname === '/api/whatsapp/inbound' && req.method === 'POST') {
-    await handleWhatsAppInbound(req, res);
+  if (url.pathname === '/api/whatsapp/webhook' && (req.method === 'GET' || req.method === 'POST')) {
+    await handleWhatsAppWebhook(req, res, url);
     return;
   }
 

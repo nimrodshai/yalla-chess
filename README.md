@@ -74,13 +74,13 @@ Google Calendar sync and the assistant are the next step.
 
 ### Automatic WhatsApp reminders
 
-The server sends two messages by itself, through Twilio's WhatsApp sender
+The server sends two messages by itself, through Meta's WhatsApp Cloud API
 (`lib/auto-messages.mjs`, `lib/whatsapp.mjs`): a lesson reminder at each
 student's reminder time before the lesson, and a payment message on the day
 the family starts to owe (a debt that started more than two days ago gets
 none). It checks once a minute. Each message goes out once, logged in the
 student's message history under the same reference a reminder sent by hand
-gets, so neither is ever sent twice; a failed one is logged with Twilio's
+gets, so neither is ever sent twice; a failed one is logged with Meta's
 reason and not retried. Nothing goes out during the quiet hours in the
 family's own time zone.
 
@@ -95,22 +95,34 @@ them with the date, and ticking the switch again by hand turns them back on.
 
 Settings → "Automatic WhatsApp reminders" has the mode: **off**, **trial**
 (every message that would have gone out is logged, nothing is sent) or
-**on**. It also shows which Twilio parts are set up. To set it up:
+**on**. It also shows which parts are set up with Meta. To set it up:
+
+1. In Meta's developer site (developers.facebook.com) create an app of type
+   Business, owned by the school's business portfolio, and add the
+   WhatsApp product. Under WhatsApp → API Setup, add the school's number,
+   verify it with the code Meta sends, and note its **phone number ID** and
+   the **WhatsApp Business Account ID**.
+2. In the business portfolio (business.facebook.com → Settings → Users →
+   System users) add a system user with the Admin role, give it the app
+   and the WhatsApp account with full control, and generate a token that
+   never expires with `whatsapp_business_messaging` and
+   `whatsapp_business_management`.
+3. In WhatsApp Manager create the four templates with the text in
+   `TEMPLATES` in `lib/whatsapp.mjs`: named `lesson_reminder` and
+   `payment_reminder`, each in Hebrew (`he`) and English (`en`), category
+   Utility. Settings shows each one as set up once Meta approved it.
+4. Set `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+   `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET` (the app's
+   Settings → Basic) and `WHATSAPP_VERIFY_TOKEN` (any long random string).
+   Deploy.
+5. In the app, WhatsApp → Configuration → Webhook: callback URL
+   `<PUBLIC_ORIGIN>/api/whatsapp/webhook`, the same verify token, and
+   subscribe to the `messages` field. Delivery reports and parents'
+   replies both come there, and are refused unless Meta signed them.
 
 Rolling it out: deploy with everyone off; set the mode to on and turn it on
 for one test student whose parent phone is yours; tell the families; then
 "Turn on for everyone".
-
-1. Connect the business number as a WhatsApp sender in the Twilio console.
-2. Create the four templates in Twilio's Content Template Builder with the
-   text in `TEMPLATES` in `lib/whatsapp.mjs` (lesson reminder and payment
-   due, Hebrew and English, category Utility) and submit them to WhatsApp.
-3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` and
-   the four `TWILIO_CONTENT_*` SIDs.
-4. On the sender, set "When a message comes in" to
-   `<PUBLIC_ORIGIN>/api/whatsapp/inbound`. Delivery reports come to
-   `/api/whatsapp/status` by themselves. Both are refused unless Twilio
-   signed them.
 
 A parent who writes to the number gets the automatic reply from the
 settings, at most once every 12 hours, and only while the mode is on.

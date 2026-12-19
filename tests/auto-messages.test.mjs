@@ -1,7 +1,7 @@
 // Automatic WhatsApp reminders: when each one goes out, that it goes out
-// once, the trial mode and quiet hours, and Twilio's signed webhooks for
-// delivery reports and parents' replies. Twilio itself is a stub server in
-// this process, which records every message the app asks it to send.
+// once, the trial mode and quiet hours, and Meta's signed webhook for
+// delivery reports and parents' replies. Meta's Cloud API is a stub server
+// in this process, which records every message the app asks it to send.
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,48 +11,55 @@ import { createServer } from 'node:http';
 import { devEnv, signIn, startServer } from './helpers.mjs';
 
 const ADMIN = '+972500000001';
-const AUTH_TOKEN = 'test-auth-token';
-const CONTENT = {
-  TWILIO_CONTENT_LESSON_REMINDER_HE: 'HXlessonhe',
-  TWILIO_CONTENT_LESSON_REMINDER_EN: 'HXlessonen',
-  TWILIO_CONTENT_PAYMENT_DUE_HE: 'HXpaymenthe',
-  TWILIO_CONTENT_PAYMENT_DUE_EN: 'HXpaymenten'
-};
+const APP_SECRET = 'test-app-secret';
+const VERIFY_TOKEN = 'test-verify-token';
+const PHONE_NUMBER_ID = '1098765';
+const BUSINESS_ACCOUNT_ID = '2223334';
+const TEMPLATES = ['lesson_reminder', 'payment_reminder'].flatMap((name) => ['he', 'en'].map((language) => ({ name, language, status: 'APPROVED' })));
 
 function json(cookie, body, method = 'POST') {
   return { method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) };
 }
 
-// Twilio's webhook signature over the URL and the sorted form fields.
-function sign(url, params, token = AUTH_TOKEN) {
-  const payload = url + Object.keys(params).sort().map((key) => key + params[key]).join('');
-  return createHmac('sha1', token).update(payload, 'utf8').digest('base64');
+// Meta's webhook signature over the raw body.
+function sign(body, secret = APP_SECRET) {
+  return `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
 }
 
-function startTwilioStub() {
+// One webhook call, as Meta sends it, with delivery reports or messages.
+function webhookBody(value) {
+  return JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: BUSINESS_ACCOUNT_ID, changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_NUMBER_ID }, ...value } }] }] });
+}
+
+function startMetaStub(port = 0) {
   const requests = [];
   let next = 0;
   const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (chunk) => { body += chunk; });
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
     req.on('end', () => {
-      const form = Object.fromEntries(new URLSearchParams(body));
-      requests.push({ path: req.url, authorization: req.headers.authorization, form });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.method === 'GET') {
+        res.end(JSON.stringify({ data: TEMPLATES }));
+        return;
+      }
+      const body = JSON.parse(raw || '{}');
+      requests.push({ path: req.url, authorization: req.headers.authorization, body });
       next += 1;
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ sid: `SM${String(next).padStart(32, '0')}`, status: 'queued' }));
+      res.end(JSON.stringify({ messaging_product: 'whatsapp', contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: `wamid.${String(next).padStart(8, '0')}`, message_status: 'accepted' }] }));
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({
+    port: server.address().port,
     base: `http://127.0.0.1:${server.address().port}`,
     requests,
-    to: (phone) => requests.filter((request) => request.form.To === `whatsapp:${phone}`),
+    to: (phone) => requests.filter((request) => request.body.to === phone.replace(/\D/g, '')),
     close: () => new Promise((done) => server.close(done))
   })));
 }
 
 describe('automatic WhatsApp messages', () => {
-  let twilio;
+  let meta;
   let server;
   let admin;
 
@@ -81,20 +88,21 @@ describe('automatic WhatsApp messages', () => {
   };
 
   before(async () => {
-    twilio = await startTwilioStub();
+    meta = await startMetaStub();
     server = await startServer({
       ...devEnv,
-      TWILIO_ACCOUNT_SID: 'ACtest',
-      TWILIO_AUTH_TOKEN: AUTH_TOKEN,
-      TWILIO_WHATSAPP_FROM: '+14155238886',
-      TWILIO_API_BASE: twilio.base,
-      ...CONTENT
+      WHATSAPP_ACCESS_TOKEN: 'test-access-token',
+      WHATSAPP_PHONE_NUMBER_ID: PHONE_NUMBER_ID,
+      WHATSAPP_BUSINESS_ACCOUNT_ID: BUSINESS_ACCOUNT_ID,
+      WHATSAPP_APP_SECRET: APP_SECRET,
+      WHATSAPP_VERIFY_TOKEN: VERIFY_TOKEN,
+      WHATSAPP_API_BASE: meta.base
     });
     admin = await signIn(server, ADMIN);
   });
   after(async () => {
     await server.stop();
-    await twilio.close();
+    await meta.close();
   });
 
   it('is off until it is turned on, and shows what is set up', async () => {
@@ -106,12 +114,12 @@ describe('automatic WhatsApp messages', () => {
       webhooks: true,
       templates: { lesson_reminder: { he: true, en: true }, payment_reminder: { he: true, en: true } }
     });
-    assert.ok(!JSON.stringify(whatsApp).includes('HX'), 'the template SIDs themselves are not shown');
+    assert.ok(!JSON.stringify(whatsApp).includes(PHONE_NUMBER_ID), 'the ids themselves are not shown');
 
     const student = await createStudent({ firstName: 'Offmode', parentName: 'Dana Off', parentPhone: '+972501110001', lessonType: 'private', reminderLeadHours: 3 });
     await createLesson(student.id, '2030-03-05', '17:00');
     assert.equal((await run('2030-03-05T13:00:00Z')).mode, 'off');
-    assert.equal(twilio.to('+972501110001').length, 0);
+    assert.equal(meta.to('+972501110001').length, 0);
     assert.equal((await messagesOf(student.id)).length, 0);
   });
 
@@ -142,7 +150,7 @@ describe('automatic WhatsApp messages', () => {
     await setAuto({ mode: 'on' });
     await createLesson(quiet.id, '2030-02-20', '17:00');
     await run('2030-02-20T13:00:00Z');
-    assert.equal(twilio.to('+972501110010').length, 0);
+    assert.equal(meta.to('+972501110010').length, 0);
     await setAuto({ mode: 'off' });
   });
 
@@ -170,7 +178,7 @@ describe('automatic WhatsApp messages', () => {
     assert.equal(logged[0].createdBy, 'auto');
     assert.equal(logged[0].kind, 'lesson_reminder');
     assert.equal(logged[0].body, 'היי Noa! תזכורת: השיעור של Trial מתחיל היום ב-17:00.\nקישור לזום: https://zoom.example/j/1\nנתראה!\nדולב מ-Yalla-Chess');
-    assert.equal(twilio.to('+972501110002').length, 0);
+    assert.equal(meta.to('+972501110002').length, 0);
   });
 
   it('waits out the quiet hours, and drops a reminder whose lesson has started', async () => {
@@ -198,32 +206,31 @@ describe('automatic WhatsApp messages', () => {
     // 17:00 in Israel is 10:00 in New York; a day ahead it says "tomorrow".
     await run('2030-03-07T16:00:00Z');
     await run('2030-03-07T16:05:00Z');
-    const sent = twilio.to('+972501110005');
+    const sent = meta.to('+972501110005');
     assert.equal(sent.length, 1, 'once, however many runs');
-    assert.equal(sent[0].path, '/2010-04-01/Accounts/ACtest/Messages.json');
-    assert.equal(sent[0].form.From, 'whatsapp:+14155238886');
-    assert.equal(sent[0].form.ContentSid, 'HXlessonen');
-    assert.deepEqual(JSON.parse(sent[0].form.ContentVariables), { 1: 'Ron', 2: 'Live', 3: 'tomorrow at 10:00', 4: 'https://zoom.example/j/1', 5: 'דולב' });
-    assert.match(sent[0].authorization, /^Basic /);
+    assert.equal(sent[0].path, `/v23.0/${PHONE_NUMBER_ID}/messages`);
+    assert.equal(sent[0].authorization, 'Bearer test-access-token');
+    assert.equal(sent[0].body.type, 'template');
+    assert.equal(sent[0].body.template.name, 'lesson_reminder');
+    assert.equal(sent[0].body.template.language.code, 'en');
+    assert.deepEqual(sent[0].body.template.components[0].parameters.map((parameter) => parameter.text), ['Ron', 'Live', 'tomorrow at 10:00', 'https://zoom.example/j/1', 'דולב']);
 
     const [record] = await messagesOf(student.id);
     assert.equal(record.status, 'queued');
-    assert.match(record.providerId, /^SM/);
+    assert.match(record.providerId, /^wamid\./);
 
-    const url = `${server.base}/api/whatsapp/status`;
-    const report = async (params, signature = sign(url, params)) => server.fetch('/api/whatsapp/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': signature },
-      body: new URLSearchParams(params).toString()
-    });
+    const report = async (status, secret = APP_SECRET) => {
+      const body = webhookBody({ statuses: [{ id: record.providerId, status, timestamp: '1900000000', recipient_id: '972501110005' }] });
+      return server.fetch('/api/whatsapp/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sign(body, secret) }, body });
+    };
 
-    const forged = await report({ MessageSid: record.providerId, MessageStatus: 'read' }, sign(url, { MessageSid: record.providerId, MessageStatus: 'read' }, 'wrong-token'));
+    const forged = await report('read', 'wrong-secret');
     assert.equal(forged.status, 403);
     assert.equal((await messagesOf(student.id))[0].status, 'queued', 'an unsigned report changes nothing');
 
-    assert.equal((await report({ MessageSid: record.providerId, MessageStatus: 'delivered' })).status, 200);
+    assert.equal((await report('delivered')).status, 200);
     assert.equal((await messagesOf(student.id))[0].status, 'delivered');
-    await report({ MessageSid: record.providerId, MessageStatus: 'sent' });
+    await report('sent');
     assert.equal((await messagesOf(student.id))[0].status, 'delivered', 'a late report does not move it back');
 
     // The day's reminder list counts it as sent, so nobody sends it again by hand.
@@ -239,7 +246,7 @@ describe('automatic WhatsApp messages', () => {
     await server.fetch('/api/business/messages', json(admin.cookie, { kind: 'lesson_reminder', studentId: student.id, reference, body: 'sent from my phone', status: 'sent' }));
 
     await run('2030-03-09T13:00:00Z');
-    assert.equal(twilio.to('+972501110006').length, 0);
+    assert.equal(meta.to('+972501110006').length, 0);
   });
 
   it('sends the payment message on the day the family starts to owe, and not for an older debt', async () => {
@@ -247,24 +254,26 @@ describe('automatic WhatsApp messages', () => {
     const old = await createStudent({ firstName: 'Older', parentName: 'Ori Older', parentPhone: '+972501110008', lessonType: 'group', joinedAt: '2030-03-25', prices: [{ model: 'monthly', kind: 'group', amount: 200 }] });
 
     await run('2030-03-31T08:00:00Z');
-    assert.equal(twilio.to('+972501110007').length, 0, 'nothing before the charge');
+    assert.equal(meta.to('+972501110007').length, 0, 'nothing before the charge');
 
     // The 1st: Payer starts to owe today, Older has owed since the 25th.
     await run('2030-04-01T08:00:00Z');
     await run('2030-04-01T09:00:00Z');
-    const sent = twilio.to('+972501110007');
+    const sent = meta.to('+972501110007');
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].form.ContentSid, 'HXpaymenthe');
-    assert.deepEqual(JSON.parse(sent[0].form.ContentVariables), { 1: 'Eli', 2: 'Payer', 3: '₪200', 4: 'דולב' });
-    assert.equal(twilio.to('+972501110008').length, 0, 'a debt from days ago gets no message');
+    assert.equal(sent[0].body.template.name, 'payment_reminder');
+    assert.equal(sent[0].body.template.language.code, 'he');
+    assert.deepEqual(sent[0].body.template.components[0].parameters.map((parameter) => parameter.text), ['Eli', 'Payer', '₪200', 'דולב']);
+    assert.equal(meta.to('+972501110008').length, 0, 'a debt from days ago gets no message');
     const [record] = await messagesOf(owes.id);
     assert.equal(record.kind, 'payment_reminder');
     assert.equal(record.body, 'היי Eli, הגיע מועד התשלום עבור השיעורים של Payer: ₪200.\nתודה רבה!\nדולב מ-Yalla-Chess');
     assert.equal((await messagesOf(old.id)).length, 0);
   });
 
-  it('logs a failed send with Twilio\'s reason and does not retry it', async () => {
-    await twilio.close();
+  it('logs a failed send with Meta\'s reason and does not retry it', async () => {
+    const { port } = meta;
+    await meta.close();
     const student = await createStudent({ firstName: 'Fail', parentName: 'Dov Fail', parentPhone: '+972501110009', lessonType: 'private', reminderLeadHours: 3 });
     await createLesson(student.id, '2030-03-10', '17:00');
     await run('2030-03-10T13:00:00Z');
@@ -272,44 +281,47 @@ describe('automatic WhatsApp messages', () => {
     assert.equal(record.status, 'failed');
     assert.ok(record.error);
 
-    twilio = await startTwilioStub();
+    // Back on the same address, as Meta would be.
+    meta = await startMetaStub(port);
     await run('2030-03-10T13:05:00Z');
     assert.equal((await messagesOf(student.id)).length, 1);
   });
 
+  it('confirms the webhook address only with the verify token', async () => {
+    const check = (token) => server.fetch(`/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=12345`);
+    const ok = await check(VERIFY_TOKEN);
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), '12345');
+    assert.equal((await check('wrong')).status, 403);
+  });
+
   it('answers a parent who writes to the number, once in a while, and only signed requests', async () => {
-    const url = `${server.base}/api/whatsapp/inbound`;
-    const params = { From: 'whatsapp:+972501110005', To: 'whatsapp:+14155238886', Body: 'Thanks!', MessageSid: 'SMin1' };
-    const write = (signature = sign(url, params)) => server.fetch('/api/whatsapp/inbound', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': signature },
-      body: new URLSearchParams(params).toString()
-    });
+    const write = (secret = APP_SECRET) => {
+      const body = webhookBody({ contacts: [{ wa_id: '972501110005' }], messages: [{ from: '972501110005', id: 'wamid.in1', timestamp: '1900000000', type: 'text', text: { body: 'Thanks!' } }] });
+      return server.fetch('/api/whatsapp/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sign(body, secret) }, body });
+    };
+    const texts = () => meta.to('+972501110005').filter((request) => request.body.type === 'text');
 
-    assert.equal((await write('bogus')).status, 403);
+    assert.equal((await write('wrong-secret')).status, 403);
+    assert.equal(texts().length, 0);
 
-    const first = await write();
-    assert.equal(first.status, 200);
-    assert.match(first.headers.get('content-type'), /xml/);
-    const body = await first.text();
+    assert.equal((await write()).status, 200);
     // Ron's parent language is English.
-    assert.match(body, /<Message>Hi! This number only sends reminders.*contact דולב directly/);
+    assert.equal(texts().length, 1);
+    assert.match(texts()[0].body.text.body, /^Hi! This number only sends reminders.*contact דולב directly/s);
 
-    const second = await (await write()).text();
-    assert.doesNotMatch(second, /<Message>/, 'not again within 12 hours');
+    await write();
+    assert.equal(texts().length, 1, 'not again within 12 hours');
   });
 
   it('stops every message to a parent who asks to, lists them, and keeps them out of "on for everyone"', async () => {
     const student = await createStudent({ firstName: 'Stopper', parentName: 'Mor Stopper', parentPhone: '+972501110014', lessonType: 'private', reminderLeadHours: 3 });
     const sibling = await createStudent({ firstName: 'Sibling', parentName: 'Mor Stopper', parentPhone: '+972501110014', lessonType: 'private', reminderLeadHours: 3 });
-    const url = `${server.base}/api/whatsapp/inbound`;
-    const params = { From: 'whatsapp:+972501110014', To: 'whatsapp:+14155238886', Body: ' הסר! ', MessageSid: 'SMin2' };
-    const response = await server.fetch('/api/whatsapp/inbound', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': sign(url, params) },
-      body: new URLSearchParams(params).toString()
-    });
-    assert.match(await response.text(), /<Message>הבנו, לא נשלח לכם יותר תזכורות אוטומטיות/);
+    const body = webhookBody({ messages: [{ from: '972501110014', id: 'wamid.in2', timestamp: '1900000000', type: 'text', text: { body: ' הסר! ' } }] });
+    const response = await server.fetch('/api/whatsapp/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sign(body) }, body });
+    assert.equal(response.status, 200);
+    const [answer] = meta.to('+972501110014').filter((request) => request.body.type === 'text');
+    assert.match(answer.body.text.body, /^הבנו, לא נשלח לכם יותר תזכורות אוטומטיות/);
 
     const roster = await (await server.fetch('/api/business/auto-messages', { headers: { Cookie: admin.cookie } })).json();
     for (const id of [student.id, sibling.id]) {
@@ -319,7 +331,7 @@ describe('automatic WhatsApp messages', () => {
 
     await createLesson(student.id, '2030-03-11', '17:00');
     await run('2030-03-11T13:00:00Z');
-    assert.equal(twilio.to('+972501110014').length, 0, 'nothing goes out after they asked to stop');
+    assert.equal(meta.to('+972501110014').filter((request) => request.body.type === 'template').length, 0, 'nothing goes out after they asked to stop');
 
     await server.fetch('/api/business/auto-messages', json(admin.cookie, { enabled: true }));
     const detail = await (await server.fetch(`/api/business/students/${student.id}`, { headers: { Cookie: admin.cookie } })).json();

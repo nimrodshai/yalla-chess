@@ -60,22 +60,20 @@ services:
         sync: false
       - key: TWILIO_API_KEY_SECRET
         sync: false
-      # Automatic WhatsApp reminders, optional (README, "Automatic WhatsApp
-      # reminders"). The account SID and auth token are needed for sending
-      # and for trusting Twilio's webhooks.
-      - key: TWILIO_ACCOUNT_SID
+      # Automatic WhatsApp reminders through Meta's Cloud API, optional
+      # (README, "Automatic WhatsApp reminders"). The token and phone number
+      # id are needed for sending, the app secret and verify token for
+      # trusting Meta's webhook, the business account id for seeing which
+      # templates Meta approved.
+      - key: WHATSAPP_ACCESS_TOKEN
         sync: false
-      - key: TWILIO_AUTH_TOKEN
+      - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
-      - key: TWILIO_WHATSAPP_FROM
+      - key: WHATSAPP_BUSINESS_ACCOUNT_ID
         sync: false
-      - key: TWILIO_CONTENT_LESSON_REMINDER_HE
+      - key: WHATSAPP_APP_SECRET
         sync: false
-      - key: TWILIO_CONTENT_LESSON_REMINDER_EN
-        sync: false
-      - key: TWILIO_CONTENT_PAYMENT_DUE_HE
-        sync: false
-      - key: TWILIO_CONTENT_PAYMENT_DUE_EN
+      - key: WHATSAPP_VERIFY_TOKEN
         sync: false
       # Lesson summaries from Zoom, optional (README, "Lesson summaries
       # from Zoom").

@@ -1202,7 +1202,7 @@
   }
 
   // Where a logged message stands. One sent by hand is just sent; one the
-  // server sent follows Twilio's delivery reports, and a failed one says why.
+  // server sent follows WhatsApp's delivery reports, and a failed one says why.
   const MESSAGE_STATUS_TONES = { sent: 'sage', delivered: 'sage', read: 'sage', sending: 'gold', queued: 'gold', trial: 'info', failed: 'danger' };
   function messageStatusBadge(message) {
     const status = message.createdBy === 'auto' ? message.status : (message.status === 'sent' ? 'sent' : 'notSent');
