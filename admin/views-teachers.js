@@ -162,6 +162,12 @@
       admin ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => teacherForm(teacher, refresh) }, t('edit')) : null
     ));
 
+    // The teacher's groups, each opening its own page.
+    const groups = window.APP.groups.filter((group) => group.profile.teacher === teacher.name);
+    const groupsCard = card(t('teacherGroups'), groups.length
+      ? window.VIEWS.groupTable(groups, { showTeacher: false })
+      : h('span', { class: 'muted' }, t('teacherNoGroups')), { count: groups.length });
+
     // The week on the school's clock, a row per day. A teacher somewhere
     // else also gets the hours as they were given, on their own clock.
     const away = zoneOf(teacher) !== schoolZone();
@@ -254,6 +260,7 @@
     return h('div', null,
       admin ? h('div', { class: 'breadcrumb' }, link('#/teachers', t('navTeachers')), '›', teacher.name) : null,
       head,
+      h('div', { style: { marginTop: '16px' } }, groupsCard),
       h('div', { style: { marginTop: '16px' } }, availabilityCard),
       h('div', { class: 'row-between', style: { margin: '20px 0 12px' } }, h('h2', { class: 'card-title', style: { margin: 0 } }, t('teacherPayTitle')), monthNav),
       noRate,

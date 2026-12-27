@@ -12,31 +12,59 @@
   window.VIEWS.groups = async ({ id, query, refresh }) => {
     if (id === 'match' && window.APP.isAdmin) return matchTool(query);
     if (id) return groupDetail(id, refresh);
-    return groupList(refresh);
+    return groupList(query, refresh);
   };
 
-  function groupList(refresh) {
-    const groups = window.APP.groups;
-    const totalStudents = groups.reduce((sum, group) => sum + group.studentCount, 0);
-    const totalFree = groups.filter((group) => group.profile.status !== 'closed').reduce((sum, group) => sum + group.seatsFree, 0);
-    return h('div', null,
-      window.UI.pageHead(window.APP.isAdmin ? t('groupsTitle') : t('myGroupsTitle'), t('groupsSub', { n: groups.length, students: totalStudents, free: totalFree }), window.APP.isAdmin ? [
+  // The teacher filter's value for groups that have no teacher yet.
+  const NO_TEACHER = '-';
+
+  function groupList(query, refresh) {
+    const admin = window.APP.isAdmin;
+    const all = window.APP.groups;
+    const head = h('div');
+    const table = h('div', { class: 'card' });
+    const names = [...new Set([...window.APP.teachers.map((teacher) => teacher.name), ...all.map((group) => group.profile.teacher).filter(Boolean)])];
+    const count = (value) => all.filter((group) => (group.profile.teacher || NO_TEACHER) === value).length;
+    const wanted = query.teacher || '';
+    const teacherFilter = select('teacher', [
+      ['', t('filterTeacher')],
+      ...names.map((name) => [name, `${name} (${count(name)})`]),
+      [NO_TEACHER, `${t('filterNoTeacher')} (${count(NO_TEACHER)})`]
+    ], wanted === NO_TEACHER || names.includes(wanted) ? wanted : '', { 'aria-label': t('filterTeacher') });
+
+    const draw = () => {
+      const chosen = admin ? teacherFilter.value : '';
+      const groups = chosen ? all.filter((group) => (group.profile.teacher || NO_TEACHER) === chosen) : all;
+      const students = groups.reduce((sum, group) => sum + group.studentCount, 0);
+      const free = groups.filter((group) => group.profile.status !== 'closed').reduce((sum, group) => sum + group.seatsFree, 0);
+      clear(head).append(window.UI.pageHead(admin ? t('groupsTitle') : t('myGroupsTitle'), t('groupsSub', { n: groups.length, students, free }), admin ? [
         h('a', { class: 'btn', href: '#/groups/match' }, `🔍 ${t('findGroup')}`),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => newGroupForm(refresh) }, `+ ${t('newGroup')}`)
-      ] : []),
-      h('div', { class: 'card' }, groupTable(groups))
-    );
+      ] : []));
+      clear(table).append(groupTable(groups));
+    };
+    // The choice is kept in the address, so coming back from a group's page
+    // finds the list as it was left.
+    teacherFilter.addEventListener('change', () => {
+      const chosen = teacherFilter.value;
+      history.replaceState(history.state, '', `#/groups${chosen ? `?teacher=${encodeURIComponent(chosen)}` : ''}`);
+      draw();
+    });
+    draw();
+    return h('div', null, head, admin ? h('div', { class: 'filters' }, teacherFilter) : null, table);
   }
 
   // One line per group; the group page has the full profile and members.
-  function groupTable(groups) {
+  // A teacher's page shows the same table without the teacher column.
+  window.VIEWS.groupTable = groupTable;
+  function groupTable(groups, { showTeacher = true } = {}) {
     if (!groups.length) return empty(t('none'));
     return h('div', { class: 'table-wrap' }, h('table', { class: 'table table-compact' },
       h('thead', null, h('tr', null,
-        h('th', null, t('name')), h('th', null, t('schedule')), h('th', null, t('level')), h('th', null, t('teacher')),
+        h('th', null, t('name')), h('th', null, t('schedule')), h('th', null, t('level')), showTeacher ? h('th', null, t('teacher')) : null,
         h('th', { class: 'center' }, t('students')), h('th', null, t('lastLesson')), h('th', { class: 'center' }, t('status'))
       )),
-      h('tbody', null, [...groups].sort(byWeekTime).map(groupRow))
+      h('tbody', null, [...groups].sort(byWeekTime).map((group) => groupRow(group, showTeacher)))
     ));
   }
 
@@ -49,14 +77,14 @@
     return firstSlot(a).localeCompare(firstSlot(b)) || a.name.localeCompare(b.name);
   }
 
-  function groupRow(group) {
+  function groupRow(group, showTeacher) {
     const profile = group.profile;
     const dash = () => h('span', { class: 'muted' }, '—');
     return h('tr', { class: 'clickable', onclick: () => { location.hash = `#/groups/${group.id}`; } },
       h('td', null, h('a', { class: 'strong', href: `#/groups/${group.id}` }, group.name), profile.gender && profile.gender !== 'mixed' ? [' ', h('span', { class: 'badge' }, t(`groupGender.${profile.gender}`))] : null),
       h('td', null, scheduleText(group.schedule) || dash()),
       h('td', null, profile.level ? t(`level.${profile.level}`) : dash()),
-      h('td', null, profile.teacher || dash()),
+      showTeacher ? h('td', null, profile.teacher || dash()) : null,
       h('td', { class: 'center' }, h('span', { class: group.seatsFree ? 'strong' : 'badge badge-danger' }, `${group.studentCount}/${group.seatsTotal}`)),
       h('td', { class: 'truncate', title: group.lastLessonTopic || '' }, group.lastLessonTopic || dash()),
       h('td', { class: 'center' }, statusBadge(profile.status, 'groupStatus'))
