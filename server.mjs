@@ -41,7 +41,7 @@ import { withWriteLock } from './lib/mutex.mjs';
 import { isBusinessStoreEmpty, openBusinessStore, teachers as teacherRecords } from './lib/business-db.mjs';
 import { forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, openGroupRequests, requestGroupPlace, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
 import { familyStudents, handleFamilyTournaments, publicSignup, publicTournament } from './lib/tournaments.mjs';
-import { chatTurn } from './lib/intake.mjs';
+import { chatStats, chatTurn, unfinishedChats } from './lib/intake.mjs';
 import { seedBusinessDemo } from './lib/business-seed.mjs';
 import { answerInbound, recordDeliveryStatus, runAutoMessages } from './lib/auto-messages.mjs';
 import { getWhatsAppConfig, isValidMetaSignature, readWebhook, sendText as sendWhatsAppText } from './lib/whatsapp.mjs';
@@ -1586,6 +1586,8 @@ async function handleProfileUpdate(req, res) {
   }, getCorsHeaders(req));
 }
 
+const CRAWLER = /bot|crawl|spider|preview|facebookexternalhit|headless/i;
+
 // The bot at /chat: anyone, no sign-in. Without text it returns the greeting,
 // or an earlier conversation by its id; the id is in the body, not the
 // address, so it stays out of logs and referrers.
@@ -1609,6 +1611,8 @@ async function handleIntakeChat(req, res) {
   try {
     const result = await chatTurn(payload, {
       groups: loadGroups,
+      // The school's own visits and those of link previews are not families.
+      countVisit: !isStaff(getSessionFromRequest(req)) && !CRAWLER.test(req.headers['user-agent'] || ''),
       mayUseAI: () => checkRateLimit('intake:ai', config.rateLimits.intakeAI).allowed
     });
     sendJson(res, 200, { ok: true, ...result }, headers);
@@ -2034,6 +2038,8 @@ async function handleBusiness(req, res, url) {
       return bodyCache;
     },
     groups: () => loadGroups(),
+    unfinishedChats,
+    chatStats,
     // Synchronous, so a business route can save groups inside a transaction.
     saveGroups: (groups) => replaceGroups(normalizeGroupsPayload({ groups })),
     // The portal's own group edit (name, schedule, Zoom link), applied

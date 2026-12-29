@@ -62,6 +62,7 @@
       ));
     return h('div', null,
       window.UI.pageHead(t('leadsTitle'), t('leadsCount', { n: leads.length }), [
+        h('a', { class: 'btn', href: '#/bot' }, t('botStats')),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: addLead }, `+ ${t('newLead')}`)
       ]),
       // What the school has not opened yet comes first, in a list of its own.
@@ -118,6 +119,7 @@
       detail(t('whenFree'), availabilityText(lead.availability)),
       detail(t('date'), fmtDate(lead.createdAt.slice(0, 10), { year: 'numeric' })),
       detail(t('source'), window.VIEWS.sourceLabel(lead)),
+      lead.campaign ? detail(t('campaign'), lead.campaign) : null,
       data.siblings?.length ? detail(t('siblings'), h('div', { class: 'chips' }, data.siblings.map((sibling) => link(`#/leads/${sibling.id}`, [sibling.childName || '—', sibling.childAge ? ` (${sibling.childAge})` : ''].join(''))))) : null,
       lead.notes ? h('div', { class: 'detail', style: { gridColumn: '1 / -1' } }, h('dt', null, t('notes')), h('dd', { class: 'pre' }, lead.notes)) : null
     ));

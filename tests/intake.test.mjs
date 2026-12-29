@@ -5,6 +5,8 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { devEnv, signIn, startServer } from './helpers.mjs';
 
@@ -50,6 +52,38 @@ async function setGroups(server, admin, open) {
   assert.equal(response.status, 200, await response.text());
 }
 
+// A server of its own: these conversations would use up the other one's
+// limit on messages.
+describe('answers in free words, without OpenAI', () => {
+  let server;
+  let admin;
+  before(async () => {
+    server = await startServer(devEnv);
+    admin = await signIn(server, ADMIN);
+  });
+  after(async () => { await server.stop(); });
+
+  it('reads the level and the times from their own words', async () => {
+    const cases = [
+      ['היא משחקת קצת עם סבא', 'רק בערבים', 'beginner', [0, 1, 2, 3, 4], '17:00', '21:00'],
+      ['יודע איך הכלים זזים', 'בסופי שבוע', 'basic', [5, 6], '08:00', '21:00'],
+      ['כבר השתתף בתחרויות', 'שני או רביעי אחר הצהריים', 'advanced', [1, 3], '14:00', '19:00'],
+      ['לא משחק בתחרויות', 'שני אחרי 16:00', '', [], '', ''],
+      ['אף פעם לא שיחקה', 'בבוקר או בערב', 'none', [], '', ''],
+      ['מגנוס קרלסן כבר מזיע', 'גמישים', 'advanced', [], '', ''],
+      ['יודעת להבדיל בין מלכה לחייל', 'גמישים', 'basic', [], '', ''],
+      ['לא יודע להבדיל בין מלכה לחייל', 'גמישים', 'none', [], '', ''],
+      ['מנצחת את סבא', 'גמישים', 'beginner', [], '', '']
+    ];
+    for (const [index, [experience, times, level, days, start, end]] of cases.entries()) {
+      await talk(server, ['נועם', '9', experience, times, 'רון', `052777130${index}`]);
+      const [lead] = await leadsOf(server, admin, `+97252777130${index}`);
+      assert.equal(lead.level, level, experience);
+      assert.deepEqual(lead.availability.map(({ weekday, startTime, endTime }) => [weekday, startTime, endTime]), days.map((day) => [day, start, end]), times);
+    }
+  });
+});
+
 describe('the bot without OpenAI', () => {
   let server;
   let admin;
@@ -75,7 +109,7 @@ describe('the bot without OpenAI', () => {
     await setGroups(server, admin, {});
     let chat = await talk(server, ['נועה', 'בת 9']);
     assert.equal(chat.asking, 'experience');
-    assert.ok(chat.quickReplies.includes('משחקים קצת'));
+    assert.match(last(chat), /למשל: יודעים להבדיל/);
     chat = await say(server, { id: chat.id, text: 'משחקים קצת' });
     chat = await say(server, { id: chat.id, text: 'אמצע השבוע, אחר הצהריים' });
     assert.equal(chat.asking, 'parentName');
@@ -148,7 +182,6 @@ describe('the bot without OpenAI', () => {
     let chat = await say(server, { text: 'אני רוצה להתאבד' });
     assert.match(last(chat), /1201/);
     assert.match(last(chat), /101/);
-    assert.deepEqual(chat.quickReplies, []);
     chat = await say(server, { id: chat.id, text: 'אולי' });
     assert.match(last(chat), /1201[\s\S]*איך קוראים לתלמיד/);
     chat = await say(server, { id: chat.id, text: 'נועה' });
@@ -156,6 +189,76 @@ describe('the bot without OpenAI', () => {
     const abroad = await say(server, { lang: 'en', timezone: 'America/New_York', text: 'I want to kill myself' });
     assert.match(last(abroad), /988/);
     assert.doesNotMatch(last(abroad), /1201/);
+  });
+
+  it('gives the admin the conversations that stopped halfway, without who they are', async () => {
+    const get = async (cookie) => server.fetch('/api/business/unfinished-chats', cookie ? { headers: { Cookie: cookie } } : {});
+    const age = (id, minutes) => {
+      const db = new DatabaseSync(join(server.dataDir, 'yalla-chess.db'));
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.prepare('UPDATE intake_chats SET updated_at = ? WHERE id = ?').run(new Date(Date.now() - minutes * 60_000).toISOString(), id);
+      db.close();
+    };
+    const texts = (chats) => JSON.stringify(chats);
+    const before = await (await get(admin.cookie)).json();
+
+    const stopped = await talk(server, ['רוני כהן', '8', 'רוני אוהבת לשחק, ולרוני יש לוח. כתבו לי ל-a@b.com או 052-777-1234']);
+    const waiting = await talk(server, ['ממתינה']);
+    const distress = await talk(server, ['אני רוצה להתאבד', 'אולי', 'נועה']);
+    age(stopped.id, 45);
+    age(distress.id, 45);
+
+    assert.equal((await get()).status, 401);
+    const { chats, withheld } = await (await get(admin.cookie)).json();
+    assert.equal(withheld, before.withheld + 1);
+    assert.equal(chats.length, before.chats.length + 1);
+    const chat = chats.find(({ children }) => children[0]?.age === 8 && children[0].experience.includes('לוח'));
+    assert.equal(chat.stoppedAt, 'availability');
+    assert.equal(chat.gavePhone, false);
+    assert.match(texts(chat), /\[ילד 1\] אוהבת לשחק, ול\[ילד 1\] יש לוח/);
+    assert.doesNotMatch(texts(chat), /רוני|כהן|a@b\.com|777/);
+    assert.doesNotMatch(texts(chats), /ממתינה|להתאבד/, 'neither one still going nor distress');
+    assert.ok(waiting.id && !texts(chats).includes(stopped.id), 'the id opens the conversation, so it stays out');
+  });
+
+  it('counts visits, how far they got and their campaign', async () => {
+    const campaign = 'facebook · בדיקה';
+    const stats = async (query = '') => (await server.fetch(`/api/business/chat-stats?${query}`, { headers: { Cookie: admin.cookie } })).json();
+    const only = `campaign=${encodeURIComponent(campaign)}`;
+    const open = async () => (await say(server, { visit: 'new', campaign })).visit;
+
+    assert.equal((await server.fetch('/api/business/chat-stats')).status, 401);
+    const silent = await open();
+    assert.ok(silent);
+    assert.equal((await say(server, { visit: silent, campaign })).visit, undefined, 'a reload is not another visit');
+    await talk(server, ['נועה', '9'], { visit: await open(), campaign });
+    const done = await talk(server, ['גיל', '30', 'מתחילים מאפס', 'גמישים', '0527776601'], { visit: await open(), campaign });
+    assert.equal(done.done, true);
+    // The school's own visits and link previews.
+    for (const headers of [{ Cookie: admin.cookie }, { 'User-Agent': 'facebookexternalhit/1.1' }]) {
+      const init = post({ visit: 'new', campaign });
+      const response = await server.fetch('/api/public/chat', { ...init, headers: { ...init.headers, ...headers } });
+      assert.equal((await response.json()).visit, undefined);
+    }
+
+    let { totals, stops } = await stats(only);
+    assert.deepEqual(totals, { entered: 3, started: 2, leads: 1, completed: 1, students: 0, lostSilent: 0, lostMidway: 0 });
+    assert.equal(stops.reduce((sum, { count }) => sum + count, 0), 0, 'nobody is lost while they may still be writing');
+
+    const db = new DatabaseSync(join(server.dataDir, 'yalla-chess.db'));
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare('UPDATE intake_visits SET updated_at = ? WHERE campaign = ?').run(new Date(Date.now() - 45 * 60_000).toISOString(), campaign);
+    db.close();
+    const [lead] = await leadsOf(server, admin, '+972527776601');
+    assert.equal(lead.campaign, campaign);
+    assert.equal((await server.fetch(`/api/business/leads/${lead.id}/convert`, post({}, admin.cookie))).status, 200);
+
+    ({ totals, stops } = await stats(`${only}&days=7`));
+    assert.deepEqual(totals, { entered: 3, started: 2, leads: 1, completed: 1, students: 1, lostSilent: 1, lostMidway: 1 });
+    assert.deepEqual(stops.filter(({ count }) => count), [{ step: 'experience', count: 1 }]);
+    const everyone = await stats();
+    assert.equal(everyone.campaigns.find((row) => row.campaign === campaign).leads, 1);
+    assert.ok(everyone.totals.entered > 3, 'conversations without a campaign count too');
   });
 
   it('refuses unknown conversations and oversized messages', async () => {
@@ -199,7 +302,6 @@ describe('the bot with OpenAI', () => {
     answer = turn({ children: [noa, child({ name: 'גל', age: 8 })], phone: '0527772222', asking: 'experience', reply: 'ומה הניסיון של גל?' });
     let chat = await say(server, { text: 'נועה בת 9 משחקת עם אבא, וגל בן 8. 0527772222' });
     assert.equal(last(chat), 'ומה הניסיון של גל?');
-    assert.ok(chat.quickReplies.length);
     const partial = await leadsOf(server, admin, '+972527772222');
     assert.equal(partial.length, 2, 'kept even if they leave now');
     assert.match(partial[0].notes, /לא הושלמה/);

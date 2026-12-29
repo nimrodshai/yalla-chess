@@ -98,17 +98,11 @@
         : empty(t('tourEntriesEmpty')));
     };
 
-    // A CSV with a byte-order mark, so Excel reads the Hebrew names.
     const download = () => {
-      const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
       const head = [t('tourEntriesChild'), t('tourEntriesParent'), t('phone'), t('tourEntriesTournament'), t('tourDivision'), t('tourEntriesSource'), t('status'), t('tourWhen')];
       const lines = visible().map((entry) => [entry.childName, entry.parentName, entry.phone, names.get(entry.tournamentId) || '', divisionText(entry),
         t(`tourEntriesSource.${entry.source}`), statusText(entry), fmtDateTime(entry.createdAt, timezone)]);
-      const csv = '﻿' + [head, ...lines].map((line) => line.map(cell).join(',')).join('\r\n');
-      const anchor = h('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: 'tournament-entries.csv' });
-      document.body.append(anchor);
-      anchor.click();
-      setTimeout(() => { URL.revokeObjectURL(anchor.href); anchor.remove(); }, 1000);
+      window.UI.downloadCsv('tournament-entries.csv', [head, ...lines]);
     };
 
     const searchBox = h('input', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), oninput: (event) => { state.q = event.target.value; draw(); } });

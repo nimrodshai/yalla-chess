@@ -73,22 +73,6 @@ body {
 .ch-typing i:nth-child(3) { animation-delay: .3s; }
 
 .ch-foot { padding-block: 10px max(12px, env(safe-area-inset-bottom)); }
-.ch-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-.ch-quick:not(:empty) { margin-bottom: 10px; }
-.ch-chip {
-  min-height: 42px;
-  padding: 0 16px;
-  border: 1.5px solid var(--gold);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--charcoal);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ch-chip:hover { background: #f6ecd2; }
-
 .ch-form { display: flex; gap: 8px; }
 /* The send button is on the right in Hebrew too. */
 [dir="rtl"] .ch-form { flex-direction: row-reverse; }
@@ -122,7 +106,7 @@ body {
 /* The plane sits left of centre in its box; this evens it out by eye. */
 .ch-send svg { transform: translateX(1px); }
 
-.ch-lang:focus-visible, .ch-chip:focus-visible, .ch-send:focus-visible { outline: 3px solid rgba(138, 106, 31, .6); outline-offset: 2px; }
+.ch-lang:focus-visible, .ch-send:focus-visible { outline: 3px solid rgba(138, 106, 31, .6); outline-offset: 2px; }
 
 .ch-error { margin: 0 0 8px; color: #9b2c22; font-size: 15px; font-weight: 600; }
 .ch-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; text-align: center; }

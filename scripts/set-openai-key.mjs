@@ -4,31 +4,12 @@
 // the bot, and saves it unless OpenAI says the key is wrong. The key is never
 // printed or taken as an argument, so it stays out of the shell history.
 
-import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-const envFile = process.env.ENV_FILE || fileURLToPath(new URL('../.env', import.meta.url));
+import { askHidden } from './ask-hidden.mjs';
 
-async function askHidden(question) {
-  const terminal = process.stdin.isTTY;
-  const echo = (on) => terminal && spawnSync('stty', [on ? 'echo' : '-echo'], { stdio: 'inherit' });
-  const lines = createInterface({ input: process.stdin });
-  const stop = () => { echo(true); process.exit(130); };
-  process.once('SIGINT', stop);
-  process.stdout.write(question);
-  echo(false);
-  try {
-    for await (const line of lines) return line.trim();
-    return '';
-  } finally {
-    echo(true);
-    process.off('SIGINT', stop);
-    lines.close();
-    process.stdout.write('\n');
-  }
-}
+const envFile = process.env.ENV_FILE || fileURLToPath(new URL('../.env', import.meta.url));
 
 function save(key) {
   const text = existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';

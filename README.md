@@ -90,7 +90,16 @@ group right now". Without a key, when OpenAI fails, or past
 `RATE_LIMIT_INTAKE_AI_PER_DAY` (3000 messages), the bot asks fixed
 questions instead. Someone who writes about suicide, self-harm or danger gets a
 fixed message with where to get help, never an answer from the AI, and it is
-kept out of the prospect's notes. Conversations are kept for 30 days. `chatTurn` takes a
+kept out of the prospect's notes. Conversations are kept for 30 days. The
+admin's Bot page downloads the ones that stopped halfway as a CSV, without names,
+phones or emails, and without those where distress came up. 
+
+The same page counts visits, leads and where families stopped, by campaign. The
+campaign comes from `utm_source` and `utm_campaign` on the link (the page builds
+one). `intake_visits` holds these counts for good, without personal details.
+Visits by signed-in staff and by crawlers are not counted.
+
+`chatTurn` takes a
 text and returns a text, so WhatsApp can use the same conversation later.
 
 ### Automatic WhatsApp reminders

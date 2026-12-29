@@ -1126,6 +1126,18 @@
     return chips.length ? h('div', { class: 'chips' }, chips) : null;
   }
 
+  // Saves rows as a CSV file. The byte-order mark makes Excel read the
+  // Hebrew, and the apostrophe keeps it from running text as a formula
+  // (a phone number, with its plus, stays as it is).
+  function downloadCsv(filename, rows) {
+    const cell = (value) => `"${String(value ?? '').replace(/^(?=[=@\t\r]|[+-](?![\d\s()-]*$))/, "'").replace(/"/g, '""')}"`;
+    const csv = '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
+    const anchor = h('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: filename });
+    document.body.append(anchor);
+    anchor.click();
+    setTimeout(() => { URL.revokeObjectURL(anchor.href); anchor.remove(); }, 1000);
+  }
+
   function pageHead(title, sub, actions = []) {
     return h('div', { class: 'page-head' },
       h('div', null, h('h1', { class: 'page-title' }, title), sub ? h('div', { class: 'page-sub' }, sub) : null),
@@ -1217,6 +1229,6 @@
     messageStatusBadge,
     h, append, clear, api, toast, modal, confirmDialog, field, input, phoneInput, fmtPhone, timezoneSelect, textarea, select, enumSelect, methodFields, methodText, teacherSelect, checkbox, formValues, errorBox,
     scheduleEditor, availabilityEditor, availabilityInZone, timezoneName, fmtDate, fmtDateLong, fmtDateTime, fmtTime, fmtMoney, fmtMonth, balanceText, standingText, priceKindText, priceText, pricesText, priceEditor, todayIso, addDays, weekdayOf, hasStarted,
-    initials, scheduleText, availabilityText, ratingsText, statusBadge, board, animateBoard, gameChips, suggestedGame, nextLesson, composeMessage, paymentDialog, pageHead, card, stat, empty, link, masonry, t, guard: guarded
+    initials, scheduleText, availabilityText, ratingsText, statusBadge, board, animateBoard, gameChips, suggestedGame, nextLesson, composeMessage, paymentDialog, downloadCsv, pageHead, card, stat, empty, link, masonry, t, guard: guarded
   };
 })();

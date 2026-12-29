@@ -8,7 +8,7 @@
       title: 'מוצאים לך קבוצה',
       sub: 'הבוט של יאללה צ׳ס',
       other: 'English',
-      placeholder: 'אפשר לכתוב כאן…',
+      placeholder: 'אפשר לכתוב כאן כל תשובה…',
       send: 'שליחה',
       typing: 'הבוט מקליד',
       note: 'נשמור את הפרטים כדי לחזור אליך.',
@@ -20,7 +20,7 @@
       title: 'Let\'s find your group',
       sub: 'The Yalla Chess bot',
       other: 'עברית',
-      placeholder: 'Write here…',
+      placeholder: 'Write any answer here…',
       send: 'Send',
       typing: 'The bot is typing',
       note: 'We\'ll keep your details so we can get back to you.',
@@ -30,6 +30,7 @@
     }
   };
   const KEY = 'yallaChessChat';
+  const VISIT_KEY = 'yallaChessVisit';
   const $ = (id) => document.getElementById(id);
   const log = $('chLog');
   const input = $('chInput');
@@ -37,9 +38,19 @@
   let lang = document.documentElement.lang === 'en' ? 'en' : 'he';
   let id = '';
   let busy = false;
+  // Counts this visit once, however often the page is reloaded.
+  let visit = '';
   let timezone = '';
   try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* the server assumes Israel */ }
   try { id = sessionStorage.getItem(KEY) || ''; } catch (e) { /* a reload starts over */ }
+
+  try { visit = sessionStorage.getItem(VISIT_KEY) || ''; } catch (e) { /* a reload counts again */ }
+
+  // The campaign, from the link in the ad. Without a name in the link, the
+  // mark Facebook and Google add themselves still tells which of them it was.
+  const params = new URLSearchParams(location.search);
+  const campaign = [(params.get('utm_source') || '').trim().toLowerCase(), (params.get('utm_campaign') || '').trim()].filter(Boolean).join(' · ')
+    || (params.has('fbclid') ? 'facebook' : ['gclid', 'gbraid', 'wbraid'].some((key) => params.has(key)) ? 'google' : '');
 
   function remember(value) {
     id = value;
@@ -96,14 +107,6 @@
     if (chat.lang !== lang) { lang = chat.lang; applyLanguage(); }
     // Once they have written, the language follows what they write.
     $('chLang').hidden = chat.messages.length > 1;
-    $('chQuick').replaceChildren(...chat.quickReplies.map((label) => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'ch-chip';
-      chip.textContent = label;
-      chip.addEventListener('click', () => send(label));
-      return chip;
-    }));
     input.inputMode = chat.asking === 'phone' ? 'tel' : chat.asking === 'childAge' ? 'numeric' : 'text';
     toEnd();
   }
@@ -112,7 +115,7 @@
     const response = await fetch('/api/public/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lang, timezone, ...body })
+      body: JSON.stringify({ lang, timezone, campaign, visit, ...body })
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(data.error || 'failed'), { status: response.status });
@@ -121,7 +124,11 @@
 
   async function open() {
     try {
-      const chat = await call({ id });
+      const chat = await call(id || visit ? { id } : { visit: 'new' });
+      if (chat.visit) {
+        visit = chat.visit;
+        try { sessionStorage.setItem(VISIT_KEY, visit); } catch (e) { /* ignore */ }
+      }
       log.replaceChildren();
       showError('');
       show(chat);
@@ -139,8 +146,6 @@
     busy = true;
     showError('');
     $('chSend').disabled = true;
-    const chips = Array.from($('chQuick').children);
-    $('chQuick').replaceChildren();
     input.value = '';
     const mine = bubble('user', text);
     const dots = typing();
@@ -154,7 +159,6 @@
       dots.remove();
       mine.remove();
       input.value = text;
-      $('chQuick').replaceChildren(...chips);
       if (error.message === 'chat_full') remember('');
       showError(error.message === 'chat_full' ? 'full' : error.status === 429 ? 'limited' : 'failed');
     } finally {
