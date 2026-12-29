@@ -167,3 +167,58 @@ describe('price lists', () => {
     }
   });
 });
+
+describe('debts cleared once', () => {
+  it('leaves nobody owing, keeps credit and payments, and runs a single time', async () => {
+    const server = await startServer(devEnv);
+    const { cookie } = await signIn(server, '+972500000001');
+    const post = async (path, body) => (await server.fetch(`/api/business${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body)
+    })).json();
+    const { businessTimezone } = (await (await server.fetch('/api/business/settings', { headers: { Cookie: cookie } })).json()).settings;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: businessTimezone }).format(new Date());
+    const shift = (days) => new Date(Date.parse(`${today}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+    const perLesson = [{ kind: 'private', model: 'per_lesson', amount: 100 }];
+    const add = async (firstName) => (await post('/students', { firstName, lastName: 'X', joinedAt: shift(-200), currency: 'ILS', prices: perLesson })).student;
+    const owing = await add('Owing');
+    const ahead = await add('Ahead');
+    for (const student of [owing, ahead]) {
+      // Months ago, so charged; and today, still to be charged at month end.
+      for (const date of [shift(-70), shift(-65), today]) await post('/lessons', { kind: 'private', studentIds: [student.id], date, topic: 'Forks' });
+    }
+    await post('/payments', { studentId: owing.id, amount: 50, currency: 'ILS', paidAt: shift(-60) });
+    await post('/payments', { studentId: ahead.id, amount: 1000, currency: 'ILS', paidAt: shift(-60) });
+
+    const read = async (target, id) => (await target.fetch(`/api/business/students/${id}`, { headers: { Cookie: cookie } })).json();
+    assert.ok((await read(server, owing.id)).payment.balance < 0, 'owes before');
+    const aheadBefore = (await read(server, ahead.id)).payment.balance;
+    assert.ok(aheadBefore > 0);
+
+    const { port, dataDir } = server;
+    await server.stopKeepingData();
+    const database = new DatabaseSync(join(dataDir, 'yalla-chess.db'));
+    database.prepare("DELETE FROM meta WHERE key = 'debts_cleared_2026-12-29'").run();
+    database.close();
+
+    let restarted = await restartOnSameData({ port, dataDir, env: devEnv });
+    try {
+      const overview = (await (await restarted.fetch('/api/business/payments', { headers: { Cookie: cookie } })).json()).overview;
+      assert.deepEqual(overview.filter((entry) => entry.balance < 0), []);
+      const cleared = await read(restarted, owing.id);
+      assert.equal(cleared.payment.balance, 0);
+      assert.equal(cleared.payment.pending, null);
+      assert.deepEqual(cleared.payments.map((payment) => payment.amount), [50]);
+      assert.equal((await read(restarted, ahead.id)).payment.balance, aheadBefore);
+
+      // A debt from after it is not cleared by the next restart.
+      const [payment] = cleared.payments;
+      await restarted.fetch(`/api/business/payments/${payment.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ amount: 20 }) });
+      await restarted.stop();
+      restarted = await restartOnSameData({ port, dataDir, env: devEnv });
+      assert.equal((await read(restarted, owing.id)).payment.balance, -30);
+    } finally {
+      await restarted.stop();
+      await server.cleanup();
+    }
+  });
+});

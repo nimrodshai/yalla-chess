@@ -39,7 +39,7 @@ import {
 } from './lib/db.mjs';
 import { withWriteLock } from './lib/mutex.mjs';
 import { isBusinessStoreEmpty, openBusinessStore, teachers as teacherRecords } from './lib/business-db.mjs';
-import { forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, openGroupRequests, requestGroupPlace, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
+import { clearDebtsOnce, forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, openGroupRequests, requestGroupPlace, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
 import { familyStudents, handleFamilyTournaments, publicSignup, publicTournament } from './lib/tournaments.mjs';
 import { chatStats, chatTurn, unfinishedChats } from './lib/intake.mjs';
 import { seedBusinessDemo } from './lib/business-seed.mjs';
@@ -2815,6 +2815,8 @@ openDatabase();
 openBusinessStore();
 const pricesMigrated = migrateStudentPrices();
 if (pricesMigrated) logInfo('business.prices_migrated', { students: pricesMigrated });
+const debtsCleared = clearDebtsOnce();
+if (debtsCleared) logInfo('business.debts_cleared', { students: debtsCleared });
 // Before seeding, so a fresh database's demo teacher accounts stay teachers.
 await splitStaffRoles();
 await seedDatabase();
