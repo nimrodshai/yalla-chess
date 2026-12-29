@@ -5,7 +5,7 @@
 
   const TEXTS = {
     he: {
-      title: 'מוצאים לך קבוצה',
+      title: 'מוצאים לילד קבוצה',
       sub: 'הבוט של יאללה צ׳ס',
       other: 'English',
       placeholder: 'אפשר לכתוב כאן כל תשובה…',
@@ -94,7 +94,8 @@
   // Stands in for the text field while the bot asks when they are free: an
   // hour a cell, marked by tapping, dragging or the keyboard.
 
-  const FIRST_HOUR = 8;
+  // The last lesson starts at 20:00.
+  const FIRST_HOUR = 16;
   const LAST_HOUR = 21;
   const marked = new Set();
   let asksTimes = false;
@@ -222,14 +223,16 @@
   $('chWeekAny').addEventListener('click', () => send(TEXTS[lang].weekAny));
   $('chWeekWrite').addEventListener('click', () => {
     writing = !writing;
-    showFields();
+    resize(showFields);
     toEnd();
-    if (writing) input.focus();
+    if (writing) input.focus({ preventScroll: true });
   });
 
-  function bubble(role, text) {
+  // A new message comes in from its own corner, after `wait` ms.
+  function bubble(role, text, wait = 0) {
     const element = document.createElement('div');
-    element.className = `ch-msg ${role === 'user' ? 'ch-user' : 'ch-bot'}`;
+    element.className = `ch-msg ${role === 'user' ? 'ch-user' : 'ch-bot'}${wait === null ? '' : ' ch-new'}`;
+    if (wait) element.style.animationDelay = `${wait}ms`;
     element.dir = 'auto';
     element.textContent = text;
     log.append(element);
@@ -244,32 +247,89 @@
     return element;
   }
 
-  function toEnd() {
-    const scroll = $('chScroll');
-    scroll.scrollTop = scroll.scrollHeight;
+  // ------------------------------------------------------------- movement
+  const scroll = $('chScroll');
+  const foot = document.querySelector('.ch-foot');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const MOVE = 340;
+  const still = () => calm.matches || document.hidden;
+  let gliding = 0;
+  let resizing = null;
+
+  // Glides to the last message, following it while the fields or the
+  // keyboard are still changing height. A touch or the wheel stops it.
+  function toEnd(smooth = true) {
+    cancelAnimationFrame(gliding);
+    const end = () => scroll.scrollHeight - scroll.clientHeight;
+    if (!smooth || still()) { scroll.scrollTop = end(); return; }
+    // Closes the distance to the end, wherever the end moves meanwhile.
+    const gap = end() - scroll.scrollTop;
+    const began = performance.now();
+    const step = (now) => {
+      const part = Math.min(1, Math.max(0, (now - began) / (MOVE + 80)));
+      scroll.scrollTop = end() - gap * (1 - part) ** 3;
+      if (part < 1) gliding = requestAnimationFrame(step);
+    };
+    gliding = requestAnimationFrame(step);
+  }
+  ['wheel', 'touchstart'].forEach((name) => scroll.addEventListener(name, () => cancelAnimationFrame(gliding), { passive: true }));
+
+  // Makes a change at the foot of the page and moves it to its new height,
+  // so the board rises and the text field comes down.
+  function resize(change) {
+    const from = foot.getBoundingClientRect().height;
+    resizing?.cancel();
+    foot.classList.remove('ch-moving');
+    change();
+    const to = foot.getBoundingClientRect().height;
+    if (still() || !log.childElementCount || Math.abs(to - from) < 1) return;
+    foot.classList.add('ch-moving');
+    const move = foot.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: MOVE, easing: 'cubic-bezier(.22, .8, .3, 1)' });
+    resizing = move;
+    move.onfinish = () => { if (resizing === move) foot.classList.remove('ch-moving'); };
+  }
+
+  // On a phone the page takes the height the keyboard leaves, and moves to
+  // it (see body in chat.css). Not while they are zoomed in.
+  const view = window.visualViewport;
+  if (view && window.matchMedia('(pointer: coarse)').matches) {
+    let last = view.height;
+    view.addEventListener('resize', () => {
+      if (Math.abs(view.scale - 1) > 0.01) return;
+      const opened = view.height < last - 80;
+      last = view.height;
+      document.body.style.height = `${view.height}px`;
+      window.scrollTo(0, 0);
+      if (opened && document.activeElement === input) toEnd();
+    });
   }
 
   function showError(key) {
-    $('chError').textContent = key ? TEXTS[lang][key] : '';
-    $('chError').hidden = !key;
+    if (!key && $('chError').hidden) return;
+    resize(() => {
+      $('chError').textContent = key ? TEXTS[lang][key] : '';
+      $('chError').hidden = !key;
+    });
   }
 
   function show(chat) {
     // Messages already on the page stay, so only new ones animate and are
     // read out.
     const shown = log.querySelectorAll('.ch-msg').length;
-    chat.messages.slice(shown).forEach((message) => bubble(message.role, message.text));
+    // A conversation continued after a reload is simply there.
+    const started = chat.messages.some(({ role }) => role === 'user');
+    const back = !shown && started;
+    chat.messages.slice(shown).forEach((message, index) => bubble(message.role, message.text, back ? null : index * 260));
     // The page follows the language the family writes in.
     if (chat.lang !== lang) { lang = chat.lang; applyLanguage(); }
     // Once they have written, the language follows what they write.
-    const started = chat.messages.some(({ role }) => role === 'user');
     $('chLang').hidden = started;
     input.inputMode = chat.asking === 'phone' ? 'tel' : chat.asking === 'childAge' ? 'numeric' : 'text';
     asksTimes = chat.asking === 'availability' && !chat.done;
     writing = false;
-    showFields();
+    if (shown) resize(showFields); else showFields();
     // The opening is long for a small phone, and is read from its start.
-    if (started) toEnd(); else $('chScroll').scrollTop = 0;
+    if (started) toEnd(!back); else scroll.scrollTop = 0;
   }
 
   async function call(body) {
@@ -312,10 +372,13 @@
     const typed = input.value;
     input.value = '';
     const mine = text ? bubble('user', text) : null;
+    const before = log.querySelectorAll('.ch-msg').length;
     const dots = typing();
     toEnd();
     try {
       const chat = await call(availability ? { id, availability } : { id, text });
+      // A server that did not take the hours adds nothing: never pass in silence.
+      if (availability && !chat.messages.slice(before).length) throw new Error('failed');
       dots.remove();
       remember(chat.id);
       show(chat);
