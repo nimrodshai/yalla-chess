@@ -113,7 +113,7 @@ describe('the bot without OpenAI', () => {
     await setGroups(server, admin, {});
     let chat = await talk(server, ['נועה', 'בת 9']);
     assert.equal(chat.asking, 'experience');
-    assert.match(last(chat), /למשל: מתחילים מאפס.*Chess\.com/);
+    assert.match(last(chat), /למשל: מתחילים מאפס[\s\S]*Chess\.com, חשוב לכתוב/);
     chat = await say(server, { id: chat.id, text: 'משחקים קצת' });
     chat = await say(server, { id: chat.id, text: 'אמצע השבוע, אחר הצהריים' });
     assert.equal(chat.asking, 'parentName');
