@@ -70,10 +70,10 @@ describe('answers in free words, without OpenAI', () => {
       ['כבר השתתף בתחרויות', 'שני או רביעי אחר הצהריים', 'advanced', [1, 3], '14:00', '19:00'],
       ['לא משחק בתחרויות', 'שני אחרי 16:00', '', [], '', ''],
       ['אף פעם לא שיחקה', 'בבוקר או בערב', 'none', [], '', ''],
-      ['מגנוס קרלסן כבר מזיע', 'גמישים', 'advanced', [], '', ''],
-      ['יודעת להבדיל בין מלכה לחייל', 'גמישים', 'basic', [], '', ''],
-      ['לא יודע להבדיל בין מלכה לחייל', 'גמישים', 'none', [], '', ''],
-      ['מנצחת את סבא', 'גמישים', 'beginner', [], '', '']
+      ['לא משחקת בתחרויות, דירוג 950 ב-Chess.com', 'גמישים', 'intermediate', [], '', ''],
+      ['1,450 בצ׳ס.קום', 'גמישים', 'advanced', [], '', ''],
+      ['620', 'גמישים', 'beginner', [], '', ''],
+      ['משחק קצת, המשתמש ב-chess.com הוא noam1500', 'גמישים', 'beginner', [], '', '']
     ];
     for (const [index, [experience, times, level, days, start, end]] of cases.entries()) {
       await talk(server, ['נועם', '9', experience, times, 'רון', `052777130${index}`]);
@@ -109,7 +109,7 @@ describe('the bot without OpenAI', () => {
     await setGroups(server, admin, {});
     let chat = await talk(server, ['נועה', 'בת 9']);
     assert.equal(chat.asking, 'experience');
-    assert.match(last(chat), /למשל: יודעים להבדיל/);
+    assert.match(last(chat), /למשל: מתחילים מאפס.*Chess\.com/);
     chat = await say(server, { id: chat.id, text: 'משחקים קצת' });
     chat = await say(server, { id: chat.id, text: 'אמצע השבוע, אחר הצהריים' });
     assert.equal(chat.asking, 'parentName');
