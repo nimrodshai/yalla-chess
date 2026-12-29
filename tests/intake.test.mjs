@@ -148,6 +148,23 @@ describe('the bot without OpenAI', () => {
     assert.deepEqual((await say(server, { id: chat.id })).messages, chat.messages);
   });
 
+  it('takes the hours marked on the week board', async () => {
+    const early = await talk(server, ['איתי', '9']);
+    const mon = { weekday: 1, startTime: '16:00', endTime: '19:00' };
+    assert.equal((await say(server, { id: early.id, availability: [mon] })).status, 400, 'only when asked for');
+    const asked = await talk(server, ['איתי', '9', 'משחקים קצת']);
+    assert.equal(asked.asking, 'availability');
+    const windows = [{ ...mon, weekday: 3 }, mon, { weekday: 5, startTime: '08:00', endTime: '10:00' }];
+    let chat = await say(server, { id: asked.id, availability: windows });
+    assert.equal(chat.messages.at(-2).text, 'שני, רביעי: 16:00-19:00\nשישי: 08:00-10:00');
+    assert.equal(chat.asking, 'parentName');
+    chat = await say(server, { id: chat.id, text: 'רון' });
+    await say(server, { id: chat.id, text: '0527771239' });
+    const [lead] = await leadsOf(server, admin, '+972527771239');
+    assert.deepEqual(lead.availability, [mon, { ...mon, weekday: 3 }, windows[2]]);
+    assert.match(lead.notes, /מתי נוח: שני, רביעי: 16:00-19:00 · שישי: 08:00-10:00/);
+  });
+
   it('never says there is no group, also when none fits', async () => {
     const chat = await talk(server, ['איתי', '16', 'משחקים קצת', 'סוף השבוע', 'רון', '0527771236']);
     assert.match(last(chat), /אנחנו מחפשים קבוצה/);
@@ -331,6 +348,23 @@ describe('the bot with OpenAI', () => {
     assert.match(last(chat), /052-777-3333/);
     assert.equal((await leadsOf(server, admin, '+972527772222')).length, 0);
     assert.equal((await leadsOf(server, admin, '+972527773333')).length, 2);
+  });
+
+  it('keeps the marked hours as they are, until words change them', async () => {
+    const gil = { children: [child({ name: 'גיל', age: 9, experience: 'קצת', level: 'beginner' })] };
+    const mon = { weekday: 1, startTime: '16:00', endTime: '19:00' };
+    const wrong = { availabilityText: 'שני', availability: [{ ...mon, startTime: '08:00' }] };
+    answer = turn({ ...gil, asking: 'availability', reply: 'מתי נוח?' });
+    let chat = await say(server, { text: 'גיל בן 9, משחק קצת' });
+    answer = turn({ ...gil, ...wrong, asking: 'phone', reply: 'מה הטלפון?' });
+    chat = await say(server, { id: chat.id, availability: [mon] });
+    answer = turn({ ...gil, ...wrong, parentName: 'דנה', phone: '0527774444' });
+    chat = await say(server, { id: chat.id, text: 'דנה 0527774444' });
+    assert.deepEqual((await leadsOf(server, admin, '+972527774444'))[0].availability, [mon]);
+    const tue = { ...mon, weekday: 2 };
+    answer = turn({ ...gil, availabilityText: 'שלישי', availability: [tue], reply: 'עודכן' });
+    await say(server, { id: chat.id, text: 'בעצם רק שלישי' });
+    assert.deepEqual((await leadsOf(server, admin, '+972527774444'))[0].availability, [tue]);
   });
 
   it('answers distress with its own words, never those of OpenAI', async () => {

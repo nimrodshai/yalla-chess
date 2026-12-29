@@ -52,6 +52,15 @@
 
   <footer class="ch-foot">
     <p class="ch-error" id="chError" role="alert" hidden></p>
+    <section class="ch-week" id="chWeek" aria-labelledby="chWeekHint" hidden>
+      <p class="ch-week-hint" id="chWeekHint"></p>
+      <div class="ch-grid" id="chGrid"></div>
+      <div class="ch-week-actions">
+        <button class="ch-week-send" id="chWeekSend" type="button" disabled></button>
+        <button class="ch-week-any" id="chWeekAny" type="button"></button>
+      </div>
+      <button class="ch-week-write" id="chWeekWrite" type="button"></button>
+    </section>
     <form class="ch-form" id="chForm">
       <input class="ch-input" id="chInput" type="text" maxlength="600" autocomplete="off" enterkeyhint="send">
       <button class="ch-send" id="chSend" type="submit">

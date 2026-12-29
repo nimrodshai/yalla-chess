@@ -81,6 +81,8 @@ name, age, experience and free hours, the parent's name and a phone number
 the link sets the language; otherwise it is chosen as on the home page.
 Each student becomes a prospect with the source "paid ad", from the moment
 there is a phone, even if the family leaves before the end.
+When the bot asks for free hours, the page shows a week board to mark them on
+in place of the text field; answering in words works too.
 
 OpenAI (`gpt-6.1-terra`, or the model in `OPENAI_MODEL`; needs
 `OPENAI_API_KEY`) holds the conversation and reads the details out of it. Code decides the rest: whether the phone is

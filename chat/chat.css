@@ -108,6 +108,37 @@ body {
 
 .ch-lang:focus-visible, .ch-send:focus-visible { outline: 3px solid rgba(138, 106, 31, .6); outline-offset: 2px; }
 
+/* The week board, in place of the text field when the bot asks for times. */
+.ch-week-hint { margin: 0 0 8px; color: var(--charcoal); font-size: 15px; font-weight: 600; text-align: center; }
+.ch-grid {
+  /* The whole day fits on the screen, as short as it may be. */
+  --row: clamp(22px, calc((100dvh - 330px) / 14), 30px);
+  display: grid;
+  grid-template-columns: 44px repeat(7, 1fr);
+  gap: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ch-day { height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--charcoal); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ch-hour { height: var(--row); color: var(--muted); font-size: 12px; line-height: var(--row); font-variant-numeric: tabular-nums; }
+.ch-cell { height: var(--row); padding: 0; border: 1px solid var(--line); border-radius: 5px; background: #fff; color: var(--charcoal); font: inherit; font-size: 13px; line-height: 1; cursor: pointer; touch-action: none; }
+.ch-cell[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); }
+.ch-cell[aria-pressed="true"]::before { content: '✓' / ''; font-weight: 800; }
+.ch-week-actions { display: flex; gap: 8px; margin-top: 10px; }
+.ch-week-send, .ch-week-any { flex: 1; min-height: 46px; padding: 0 12px; border: 1.5px solid var(--gold); border-radius: 999px; background: var(--gold); color: var(--charcoal); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.ch-week-any { border-color: var(--line); background: transparent; font-weight: 600; }
+.ch-week-send:disabled, .ch-week-any:disabled { opacity: .5; cursor: default; }
+.ch-week-write { display: block; min-height: 32px; margin: 4px auto 0; border: 0; background: none; color: var(--gold-dark); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.ch-week-closed > :not(.ch-week-write) { display: none; }
+.ch-week-closed .ch-week-write { margin: 0 auto 6px; }
+.ch-week button:focus-visible { outline: 3px solid rgba(138, 106, 31, .6); outline-offset: 1px; }
+
+/* On a short screen the board takes the header's room, so the question above
+   it stays in view. */
+@media (max-height: 720px) {
+  body:has(.ch-week:not([hidden], .ch-week-closed)) .ch-top { display: none; }
+}
+
 .ch-error { margin: 0 0 8px; color: #9b2c22; font-size: 15px; font-weight: 600; }
 .ch-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
 
