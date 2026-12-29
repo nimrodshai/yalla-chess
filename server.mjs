@@ -1610,7 +1610,6 @@ async function handleIntakeChat(req, res) {
   }
   try {
     const result = await chatTurn(payload, {
-      groups: loadGroups,
       // The school's own visits and those of link previews are not families.
       countVisit: !isStaff(getSessionFromRequest(req)) && !CRAWLER.test(req.headers['user-agent'] || ''),
       mayUseAI: () => checkRateLimit('intake:ai', config.rateLimits.intakeAI).allowed

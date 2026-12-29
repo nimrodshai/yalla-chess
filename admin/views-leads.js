@@ -46,12 +46,12 @@
     const fresh = leads.filter((lead) => !lead.seenAt);
     const seen = leads.filter((lead) => lead.seenAt);
     const table = (rows) => h('div', { class: 'table-wrap' }, h('table', { class: 'table leads-table' },
-        h('thead', null, h('tr', null, h('th', null, t('childName')), h('th', null, t('parent')), h('th', null, t('age')), h('th', null, t('preference')), h('th', null, t('suggestedGroup')), h('th', null, t('date')), h('th', null, ''))),
+        h('thead', null, h('tr', null, h('th', null, t('childName')), h('th', null, t('parent')), h('th', null, t('age')), h('th', null, t('level')), h('th', null, t('suggestedGroup')), h('th', null, t('date')), h('th', null, ''))),
         h('tbody', null, rows.map((lead) => h('tr', { class: 'clickable', onclick: () => { location.hash = `#/leads/${lead.id}`; } },
           h('td', { class: 'strong' }, lead.childName || '—'),
           h('td', null, lead.parentName, h('div', { class: 'muted tiny', dir: 'ltr' }, lead.parentPhone)),
           h('td', null, lead.childAge ?? ''),
-          h('td', null, t(`pref.${lead.preference}`)),
+          h('td', null, lead.level ? t(`level.${lead.level}`) : '—'),
           h('td', null, suggestionCell(lead.suggestedGroup)),
           h('td', { class: 'muted small' }, fmtDate(lead.createdAt.slice(0, 10))),
           h('td', null, h('div', { class: 'row', style: { gap: '6px', justifyContent: 'flex-end' } },

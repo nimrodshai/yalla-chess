@@ -101,11 +101,15 @@ describe('the bot without OpenAI', () => {
   it('greets without opening a conversation', async () => {
     const chat = await say(server, {});
     assert.equal(chat.id, '');
-    assert.equal(chat.messages.length, 1);
+    assert.equal(chat.messages.length, 2);
+    assert.match(chat.messages[0].text, /200 ₪ לחודש/);
+    assert.match(last(chat), /^איך קוראים לתלמיד/);
+    const abroad = await say(server, { timezone: 'America/New_York' });
+    assert.doesNotMatch(abroad.messages[0].text, /₪/, 'the price is for Israel');
     assert.match(last(await say(server, { lang: 'en' })), /student's name/);
   });
 
-  it('asks for each detail and says it is checking when a group fits', async () => {
+  it('asks for each detail and says the school is looking for a group', async () => {
     await setGroups(server, admin, {});
     let chat = await talk(server, ['נועה', 'בת 9']);
     assert.equal(chat.asking, 'experience');
@@ -120,7 +124,7 @@ describe('the bot without OpenAI', () => {
     assert.equal(chat.done, false);
     chat = await say(server, { id: chat.id, text: '052-777-1234' });
     assert.equal(chat.done, true);
-    assert.match(last(chat), /אנחנו בודקים/);
+    assert.match(last(chat), /אנחנו מחפשים קבוצה/);
     assert.match(last(chat), /052-777-1234/);
 
     const [lead, ...others] = await leadsOf(server, admin, '+972527771234');
@@ -144,19 +148,13 @@ describe('the bot without OpenAI', () => {
     assert.deepEqual((await say(server, { id: chat.id })).messages, chat.messages);
   });
 
-  it('says there is no open group when the hours or the age do not fit', async () => {
-    const answers = (age, times, phone) => ['איתי', age, 'משחקים קצת', times, 'רון', phone];
-    const wrongDay = await talk(server, answers('9', 'סוף השבוע', '0527771235'));
-    assert.match(last(wrongDay), /כרגע אין לנו קבוצה פנויה/);
-    const wrongAge = await talk(server, answers('16', 'גמישים', '0527771236'));
-    assert.match(last(wrongAge), /כרגע אין לנו קבוצה פנויה/);
-    assert.equal((await leadsOf(server, admin, '+972527771236')).length, 1, 'kept for when a group opens');
-  });
-
-  it('counts a girls group while the sex is unknown', async () => {
-    await setGroups(server, admin, { gender: 'girls' });
-    const chat = await talk(server, ['שחר', '9', 'משחקים קצת', 'גמישים', 'רון', '0527771237']);
-    assert.match(last(chat), /אנחנו בודקים/);
+  it('never says there is no group, also when none fits', async () => {
+    const chat = await talk(server, ['איתי', '16', 'משחקים קצת', 'סוף השבוע', 'רון', '0527771236']);
+    assert.match(last(chat), /אנחנו מחפשים קבוצה/);
+    assert.match(last(chat), /בקרוב/);
+    assert.doesNotMatch(last(chat), /אין /);
+    const [lead] = await leadsOf(server, admin, '+972527771236');
+    assert.equal(lead.suggestedGroup?.group ?? null, null, 'the school still sees that none fits');
   });
 
   it('does not ask an adult for a parent', async () => {
@@ -309,7 +307,7 @@ describe('the bot with OpenAI', () => {
     const { body, headers } = calls.at(-1);
     assert.equal(headers.authorization, 'Bearer test-key');
     assert.equal(body.store, false);
-    assert.deepEqual(body.input.map((item) => item.role), ['developer', 'assistant', 'user', 'developer']);
+    assert.deepEqual(body.input.map((item) => item.role), ['developer', 'assistant', 'assistant', 'user', 'developer']);
 
     // An answer OpenAI leaves out does not erase one already known, and a
     // promise of its own never reaches the family.
@@ -317,7 +315,7 @@ describe('the bot with OpenAI', () => {
     answer = turn({ ...complete, reply: 'יש לכם מקום!' });
     chat = await say(server, { id: chat.id, text: 'מתחיל. דנה. שני אחרי 16' });
     assert.equal(chat.done, true);
-    assert.match(last(chat), /אנחנו בודקים/);
+    assert.match(last(chat), /אנחנו מחפשים קבוצה/);
     assert.match(last(chat), /נועה וגל/);
     const leads = await leadsOf(server, admin, '+972527772222');
     assert.equal(leads.length, 2);

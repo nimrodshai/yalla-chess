@@ -106,9 +106,11 @@
     // The page follows the language the family writes in.
     if (chat.lang !== lang) { lang = chat.lang; applyLanguage(); }
     // Once they have written, the language follows what they write.
-    $('chLang').hidden = chat.messages.length > 1;
+    const started = chat.messages.some(({ role }) => role === 'user');
+    $('chLang').hidden = started;
     input.inputMode = chat.asking === 'phone' ? 'tel' : chat.asking === 'childAge' ? 'numeric' : 'text';
-    toEnd();
+    // The opening is long for a small phone, and is read from its start.
+    if (started) toEnd(); else $('chScroll').scrollTop = 0;
   }
 
   async function call(body) {

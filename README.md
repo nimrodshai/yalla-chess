@@ -84,9 +84,9 @@ there is a phone, even if the family leaves before the end.
 
 OpenAI (`gpt-6.1-terra`, or the model in `OPENAI_MODEL`; needs
 `OPENAI_API_KEY`) holds the conversation and reads the details out of it. Code decides the rest: whether the phone is
-valid, what is missing, whether a group with a free seat fits (the same match
-as the Prospects page), and the closing message, "we're checking" or "no open
-group right now". Without a key, when OpenAI fails, or past
+valid, what is missing, and the closing message: the school is looking for a
+suitable group and will be in touch soon. The bot never says that there is no
+group, the Prospects page shows the team whether one fits. Without a key, when OpenAI fails, or past
 `RATE_LIMIT_INTAKE_AI_PER_DAY` (3000 messages), the bot asks fixed
 questions instead. Someone who writes about suicide, self-harm or danger gets a
 fixed message with where to get help, never an answer from the AI, and it is
