@@ -43,13 +43,11 @@
     const addLead = () => leadForm({ onSaved: (lead) => { location.hash = `#/leads/${lead.id}`; } });
     // Returns the handler's promise so a failure surfaces as a toast.
     const stop = (fn) => (event) => { event.stopPropagation(); return fn(); };
-    return h('div', null,
-      window.UI.pageHead(t('leadsTitle'), t('leadsCount', { n: leads.length }), [
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: addLead }, `+ ${t('newLead')}`)
-      ]),
-      h('div', { class: 'card' }, leads.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+    const fresh = leads.filter((lead) => !lead.seenAt);
+    const seen = leads.filter((lead) => lead.seenAt);
+    const table = (rows) => h('div', { class: 'table-wrap' }, h('table', { class: 'table leads-table' },
         h('thead', null, h('tr', null, h('th', null, t('childName')), h('th', null, t('parent')), h('th', null, t('age')), h('th', null, t('preference')), h('th', null, t('suggestedGroup')), h('th', null, t('date')), h('th', null, ''))),
-        h('tbody', null, leads.map((lead) => h('tr', { class: 'clickable', onclick: () => { location.hash = `#/leads/${lead.id}`; } },
+        h('tbody', null, rows.map((lead) => h('tr', { class: 'clickable', onclick: () => { location.hash = `#/leads/${lead.id}`; } },
           h('td', { class: 'strong' }, lead.childName || '—'),
           h('td', null, lead.parentName, h('div', { class: 'muted tiny', dir: 'ltr' }, lead.parentPhone)),
           h('td', null, lead.childAge ?? ''),
@@ -61,7 +59,16 @@
             h('button', { class: 'btn btn-xs btn-gold', type: 'button', onclick: stop(() => convert(lead)) }, t('convert'))
           ))
         )))
-      )) : h('div', { class: 'empty' }, t('noLeads'), h('div', { style: { marginTop: '10px' } }, h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: addLead }, `+ ${t('newLead')}`))))
+      ));
+    return h('div', null,
+      window.UI.pageHead(t('leadsTitle'), t('leadsCount', { n: leads.length }), [
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: addLead }, `+ ${t('newLead')}`)
+      ]),
+      // What the school has not opened yet comes first, in a list of its own.
+      ...(leads.length ? [
+        card(t('newLeads'), fresh.length ? table(fresh) : empty(t('noNewLeads')), { count: fresh.length }),
+        seen.length ? card(t('seenLeads'), table(seen), { count: seen.length }) : null
+      ] : [h('div', { class: 'card' }, h('div', { class: 'empty' }, t('noLeads'), h('div', { style: { marginTop: '10px' } }, h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: addLead }, `+ ${t('newLead')}`))))])
     );
   }
 
@@ -73,6 +80,7 @@
       location.replace(`#/students/${lead.convertedStudentId}`);
       return h('div');
     }
+    if (!lead.seenAt) api(`/leads/${id}/seen`, { method: 'POST', body: {} }).catch(() => { /* it stays among the new ones */ });
     const name = leadName(lead);
     const detail = (label, value) => value ? h('div', { class: 'detail' }, h('dt', null, label), h('dd', null, value)) : null;
 

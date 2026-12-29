@@ -23,7 +23,8 @@ npm run dev
 
 That sets `TWILIO_ALLOW_CONSOLE_FALLBACK=true`, so sign-in codes are printed to
 the terminal instead of sent by SMS, and `ENABLE_DEBUG_ENDPOINTS=true`, which
-exposes `/api/debug/*`. Both are ignored when `NODE_ENV=production`.
+exposes `/api/debug/*`. Both are ignored when `NODE_ENV=production`. Keys such
+as `OPENAI_API_KEY` are read from a gitignored `.env` file, if there is one.
 
 Then open http://127.0.0.1:8001 and sign in as `+972500000001` (the admin),
 `+972500000005` (a teacher, from the demo business data) or `+972500000004`
@@ -71,6 +72,26 @@ group there automatically. In development the database is seeded with demo
 students, lessons, payments and prospects (`lib/business-seed.mjs`).
 Messages open WhatsApp with the text prefilled and are logged once sent;
 Google Calendar sync and the assistant are the next step.
+
+### The bot for new families
+
+`/chat` is where the ads lead: a conversation that collects the student's
+name, age, experience and free hours, the parent's name and a phone number
+(`lib/intake.mjs`, the page is under `chat/`). `?lang=he` or `?lang=en` on
+the link sets the language; otherwise it is chosen as on the home page.
+Each student becomes a prospect with the source "paid ad", from the moment
+there is a phone, even if the family leaves before the end.
+
+OpenAI (`gpt-6.1-terra`, or the model in `OPENAI_MODEL`; needs
+`OPENAI_API_KEY`) holds the conversation and reads the details out of it. Code decides the rest: whether the phone is
+valid, what is missing, whether a group with a free seat fits (the same match
+as the Prospects page), and the closing message, "we're checking" or "no open
+group right now". Without a key, when OpenAI fails, or past
+`RATE_LIMIT_INTAKE_AI_PER_DAY` (3000 messages), the bot asks fixed
+questions instead. Someone who writes about suicide, self-harm or danger gets a
+fixed message with where to get help, never an answer from the AI, and it is
+kept out of the prospect's notes. Conversations are kept for 30 days. `chatTurn` takes a
+text and returns a text, so WhatsApp can use the same conversation later.
 
 ### Automatic WhatsApp reminders
 

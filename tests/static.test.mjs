@@ -60,6 +60,12 @@ describe('static files', () => {
     assert.equal(encoded.status, 404);
   });
 
+  it('never serves keys, the database or the accounts', async () => {
+    for (const path of ['/.env', '/%2eenv', '/.ENV', '/.git/config', '/yalla-chess.db', '/yalla-chess.db-wal', '/auth-users.json', '/groups.json', '/contact-requests.json']) {
+      assert.equal((await server.fetch(path)).status, 403, path);
+    }
+  });
+
   it('revalidates with an ETag', async () => {
     const first = await server.fetch('/logo.png');
     assert.equal(first.status, 200);

@@ -85,6 +85,9 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      # The bot at /chat, optional (README, "The bot for new families").
+      - key: OPENAI_API_KEY
+        sync: false
       # Contact-form email, optional. Leave blank to skip.
       - key: RESEND_API_KEY
         sync: false

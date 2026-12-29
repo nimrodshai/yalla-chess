@@ -41,6 +41,7 @@ import { withWriteLock } from './lib/mutex.mjs';
 import { isBusinessStoreEmpty, openBusinessStore, teachers as teacherRecords } from './lib/business-db.mjs';
 import { forgetGroup, getSettings, groupHasStudents, groupIdsOf, handleBusinessRequest, HttpError, migrateStudentPrices, openGroupRequests, requestGroupPlace, teacherForPhone, teacherGroupIds } from './lib/business.mjs';
 import { familyStudents, handleFamilyTournaments, publicSignup, publicTournament } from './lib/tournaments.mjs';
+import { chatTurn } from './lib/intake.mjs';
 import { seedBusinessDemo } from './lib/business-seed.mjs';
 import { answerInbound, recordDeliveryStatus, runAutoMessages } from './lib/auto-messages.mjs';
 import { getWhatsAppConfig, isValidMetaSignature, readWebhook, sendText as sendWhatsAppText } from './lib/whatsapp.mjs';
@@ -1585,6 +1586,38 @@ async function handleProfileUpdate(req, res) {
   }, getCorsHeaders(req));
 }
 
+// The bot at /chat: anyone, no sign-in. Without text it returns the greeting,
+// or an earlier conversation by its id; the id is in the body, not the
+// address, so it stays out of logs and referrers.
+async function handleIntakeChat(req, res) {
+  const headers = getCorsHeaders(req);
+  const ip = getClientIp(req);
+  let payload;
+  try {
+    payload = JSON.parse((await readRequestBody(req, 8 * 1024)) || '{}');
+  } catch (error) {
+    sendJson(res, error.statusCode || 400, { ok: false, error: 'invalid_request' }, headers);
+    return;
+  }
+  const limits = [checkRateLimit(`intake:ip:${ip}`, config.rateLimits.intakePerIp)];
+  if (payload?.text && !payload.id) limits.push(checkRateLimit(`intake-start:ip:${ip}`, config.rateLimits.intakeStartPerIp));
+  const refused = limits.find((limit) => !limit.allowed);
+  if (refused) {
+    sendJson(res, 429, { ok: false, error: 'rate_limited' }, { ...headers, 'Retry-After': String(refused.retryAfterSeconds) });
+    return;
+  }
+  try {
+    const result = await chatTurn(payload, {
+      groups: loadGroups,
+      mayUseAI: () => checkRateLimit('intake:ai', config.rateLimits.intakeAI).allowed
+    });
+    sendJson(res, 200, { ok: true, ...result }, headers);
+  } catch (error) {
+    if (!Number.isInteger(error?.statusCode)) throw error;
+    sendJson(res, error.statusCode, { ok: false, error: error.message }, headers);
+  }
+}
+
 async function handleContactRequest(req, res) {
   const contactLimit = checkRateLimit(`contact:ip:${getClientIp(req)}`, config.rateLimits.contactPerIp);
   if (!contactLimit.allowed) {
@@ -2086,6 +2119,12 @@ function resolveStaticPath(pathname) {
   // Prefix alone would also match a sibling directory such as <ROOT>-backup.
   if (absolute !== ROOT && !absolute.startsWith(ROOT + sep)) return null;
 
+  // On a developer's machine the keys (.env), the database and the accounts
+  // sit in the same directory as the site.
+  const parts = absolute.slice(ROOT.length).toLowerCase().split(sep);
+  if (parts.some((part) => part.startsWith('.')) || /\.db(-wal|-shm)?$/.test(absolute.toLowerCase())) return null;
+  if ([USERS_FILE, GROUPS_FILE, CONTACT_REQUESTS_FILE].some((file) => file.toLowerCase() === absolute.toLowerCase())) return null;
+
   return absolute;
 }
 
@@ -2520,6 +2559,11 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (url.pathname === '/api/public/chat' && req.method === 'POST') {
+    await handleIntakeChat(req, res);
+    return;
+  }
+
   if (url.pathname === '/api/tournaments' || url.pathname.startsWith('/api/tournaments/')) {
     const session = getSessionFromRequest(req);
     if (!session) {
@@ -2590,6 +2634,11 @@ async function handleRequest(req, res) {
     // both open it, and its assets resolve next to it.
     if (url.pathname === '/admin' || url.pathname === '/admin/') {
       await serveStatic(req, res, '/admin/index.html');
+      return;
+    }
+    // The bot that new families from the ads talk to.
+    if (url.pathname === '/chat' || url.pathname === '/chat/') {
+      await serveStatic(req, res, '/chat/index.html');
       return;
     }
     // The tournament landing page, shared as /tournament or /tournament/<id>.

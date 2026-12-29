@@ -301,6 +301,14 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table td.num, .table th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .table td.center, .table th.center { text-align: center; }
 .table td.center .chips { justify-content: center; }
+/* Two lists under each other, with their columns in line. */
+.leads-table { table-layout: fixed; min-width: 720px; }
+.leads-table th:nth-child(1) { width: 20%; }
+.leads-table th:nth-child(2) { width: 19%; }
+.leads-table th:nth-child(3) { width: 7%; }
+.leads-table th:nth-child(4) { width: 12%; }
+.leads-table th:nth-child(5) { width: 17%; }
+.leads-table th:nth-child(6) { width: 9%; }
 .table-compact td { white-space: nowrap; }
 .table-compact td.truncate { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .table td.num-center { font-variant-numeric: tabular-nums; }

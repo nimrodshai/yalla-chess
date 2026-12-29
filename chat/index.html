@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+  <title>Yalla-Chess</title>
+  <meta name="description" content="שיעורי שחמט בזום בקבוצות קטנות. כמה שאלות קצרות, ונבדוק אם יש קבוצה שמתאימה לך.">
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="יאללה צ׳ס: מוצאים לך קבוצה">
+  <meta property="og:description" content="כמה שאלות קצרות, ונבדוק אם יש קבוצה שמתאימה לך.">
+  <meta property="og:image" content="https://yallachessacademy.com/logo.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script>
+    // Hebrew or English before the first paint, the same way the home page
+    // chooses. An ad can choose for itself with ?lang=he or ?lang=en.
+    (function () {
+      var lang = new URLSearchParams(location.search).get('lang') || '';
+      if (lang !== 'he' && lang !== 'en') {
+        try { lang = localStorage.getItem('yallaChessLanguage') || ''; } catch (e) {}
+      }
+      if (lang !== 'he' && lang !== 'en') {
+        lang = 'en';
+        try {
+          var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+          if (tz.indexOf('Jerusalem') !== -1 || (navigator.language || '').indexOf('he') === 0) lang = 'he';
+        } catch (e) {}
+      }
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/chat/chat.css">
+</head>
+<body>
+  <header class="ch-top">
+    <img class="ch-logo" src="/logo.png" alt="" width="52" height="52">
+    <div class="ch-head">
+      <h1 class="ch-title" id="chTitle"></h1>
+      <p class="ch-sub" id="chSub"></p>
+    </div>
+    <button class="ch-lang" id="chLang" type="button"></button>
+  </header>
+
+  <main class="ch-scroll" id="chScroll">
+    <div class="ch-log" id="chLog" role="log" aria-live="polite"></div>
+  </main>
+
+  <footer class="ch-foot">
+    <div class="ch-quick" id="chQuick"></div>
+    <p class="ch-error" id="chError" role="alert" hidden></p>
+    <form class="ch-form" id="chForm">
+      <input class="ch-input" id="chInput" type="text" maxlength="600" autocomplete="off" enterkeyhint="send">
+      <button class="ch-send" id="chSend" type="submit">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg>
+      </button>
+    </form>
+    <p class="ch-note" id="chNote"></p>
+  </footer>
+
+  <script src="/chat/chat.js"></script>
+</body>
+</html>

@@ -10,8 +10,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "dev": "NODE_ENV=development TWILIO_ALLOW_CONSOLE_FALLBACK=true ENABLE_DEBUG_ENDPOINTS=true node server.mjs",
+    "dev": "NODE_ENV=development TWILIO_ALLOW_CONSOLE_FALLBACK=true ENABLE_DEBUG_ENDPOINTS=true node --env-file-if-exists=.env server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check server.mjs && for f in lib/*.mjs admin/*.js; do node --check \"$f\" || exit 1; done"
+    "check": "node --check server.mjs && for f in lib/*.mjs admin/*.js chat/*.js; do node --check \"$f\" || exit 1; done"
   }
 }
