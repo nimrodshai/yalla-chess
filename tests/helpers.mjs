@@ -39,6 +39,8 @@ export async function startServer(env = {}) {
       PORT: String(port),
       HOST: '127.0.0.1',
       DATA_DIR: dataDir,
+      // No test reaches the real Chess.com: nothing listens here.
+      CHESSCOM_API_BASE: 'http://127.0.0.1:9',
       ...env
     },
     stdio: ['ignore', 'pipe', 'pipe']

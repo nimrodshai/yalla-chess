@@ -1,6 +1,7 @@
 // The bot at /chat: the conversation with OpenAI (a stub in this process),
 // the same conversation with fixed questions when OpenAI is away, and the
-// leads both leave in the admin app.
+// leads both leave in the admin app. Chess.com, where the bot reads a
+// student's rating by their username, is a stub here too.
 
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,6 +21,30 @@ async function say(server, body) {
 }
 
 const last = (chat) => chat.messages.at(-1).text;
+
+// What the stub of Chess.com knows, by username in lower case: the rating
+// and the games played, for each kind of game.
+const stats = (kinds) => Object.fromEntries(Object.entries(kinds).map(([kind, [rating, games]]) => [`chess_${kind}`, { last: { rating, rd: 50 }, record: { win: games, loss: 0, draw: 0 } }]));
+const PLAYERS = {
+  noam1500: stats({ rapid: [950, 40], blitz: [1010, 12] }),
+  // Too few rapid games to go by, so the blitz rating is the one.
+  dana_k: stats({ rapid: [600, 3], blitz: [1400, 300] }),
+  newbie_1: stats({ rapid: [420, 3] }),
+  magnusfan: {}
+};
+const chesscom = { down: false, asked: [], env: {} };
+before(async () => {
+  chesscom.server = createServer((req, res) => {
+    const username = /^\/pub\/player\/([^/]+)\/stats$/.exec(req.url)?.[1];
+    chesscom.asked.push(username);
+    const found = PLAYERS[username];
+    res.writeHead(chesscom.down ? 503 : found ? 200 : 404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(chesscom.down ? {} : found || { code: 0, message: 'not found' }));
+  });
+  await new Promise((resolve) => chesscom.server.listen(0, '127.0.0.1', resolve));
+  chesscom.env.CHESSCOM_API_BASE = `http://127.0.0.1:${chesscom.server.address().port}`;
+});
+after(async () => { await new Promise((resolve) => chesscom.server.close(resolve)); });
 
 // Sends each text in turn and returns the chat after the last one.
 async function talk(server, texts, options = {}) {
@@ -58,7 +83,7 @@ describe('answers in free words, without OpenAI', () => {
   let server;
   let admin;
   before(async () => {
-    server = await startServer(devEnv);
+    server = await startServer({ ...devEnv, ...chesscom.env });
     admin = await signIn(server, ADMIN);
   });
   after(async () => { await server.stop(); });
@@ -73,7 +98,7 @@ describe('answers in free words, without OpenAI', () => {
       ['לא משחקת בתחרויות, דירוג 950 ב-Chess.com', 'גמישים', 'intermediate', [], '', ''],
       ['1,450 בצ׳ס.קום', 'גמישים', 'advanced', [], '', ''],
       ['620', 'גמישים', 'beginner', [], '', ''],
-      ['משחק קצת, המשתמש ב-chess.com הוא noam1500', 'גמישים', 'beginner', [], '', '']
+      ['משחק קצת ב-chess.com, שכחנו את שם המשתמש', 'גמישים', 'beginner', [], '', '']
     ];
     for (const [index, [experience, times, level, days, start, end]] of cases.entries()) {
       await talk(server, ['נועם', '9', experience, times, 'רון', `052777130${index}`]);
@@ -82,13 +107,61 @@ describe('answers in free words, without OpenAI', () => {
       assert.deepEqual(lead.availability.map(({ weekday, startTime, endTime }) => [weekday, startTime, endTime]), days.map((day) => [day, start, end]), times);
     }
   });
+
+  it('reads a Chess.com username, and the rating from Chess.com', async () => {
+    const cases = [
+      // The rating decides the level over their words, and a number inside a username is not a rating.
+      ['he', 'משחק קצת, המשתמש ב-chess.com הוא noam1500', 'noam1500', 950, 'intermediate', /ניסיון: משחק קצת[^\n]*\nדירוג ב-Chess\.com:\nRapid 950 \(40 משחקים\)\nBlitz 1010 \(12 משחקים\)\n/],
+      ['he', 'Dana_K', 'Dana_K', 1400, 'advanced', /Rapid 600 \(3 משחקים\)\nBlitz 1400/],
+      // A rating from a few games stays in the notes and decides nothing.
+      ['he', 'משתתף בתחרויות, שם המשתמש שלו newbie_1', 'newbie_1', null, 'advanced', /Rapid 420 \(3 משחקים\)/],
+      ['he', 'משחקת קצת https://www.chess.com/member/NoSuchKid.', 'NoSuchKid', null, 'beginner', /לא נמצא ב-Chess\.com משתמש בשם NoSuchKid\./],
+      ['en', 'Plays a little, username is MagnusFan', 'MagnusFan', null, 'beginner', /ב-Chess\.com אין עדיין משחקים מדורגים\./],
+      ['en', 'plays regularly on chess.com as @dana_k', 'dana_k', 1400, 'advanced', /Blitz 1400/],
+      // Not usernames: a rating, a device, plain words.
+      ['he', 'משחקת ב-chess.com, דירוג 950', '', null, 'intermediate', null],
+      ['he', 'משחק קצת ב-chess.com עם iPad', '', null, 'beginner', null],
+      ['he', 'אין לו משתמש, משחק קצת', '', null, 'beginner', null],
+      ['en', 'He plays regularly on chess.com, no idea what his username is', '', null, 'intermediate', null]
+    ];
+    for (const [index, [lang, experience, username, rating, level, notes]] of cases.entries()) {
+      await talk(server, ['Noam', '9', experience, lang === 'he' ? 'גמישים' : 'flexible', 'Ron', `052777140${index}`], { lang });
+      const [lead] = await leadsOf(server, admin, `+97252777140${index}`);
+      assert.equal(lead.chesscomUsername, username, experience);
+      assert.equal(lead.chesscomRating, rating, experience);
+      assert.equal(lead.level, level, experience);
+      if (notes) assert.match(lead.notes, notes); else assert.doesNotMatch(lead.notes, /דירוג ב-Chess\.com:|ב-Chess\.com (משתמש|אין)/, experience);
+    }
+    assert.ok(chesscom.asked.includes('dana_k') && !chesscom.asked.includes('Dana_K'), 'asked in lower case');
+
+    // The username goes on to the student.
+    const [lead] = await leadsOf(server, admin, '+972527771400');
+    const { student } = await (await server.fetch(`/api/business/leads/${lead.id}/convert`, post({}, admin.cookie))).json();
+    assert.equal(student.chesscomUsername, 'noam1500');
+    assert.equal(student.chesscomRating, 950);
+  });
+
+  it('goes on when Chess.com does not answer, and asks it again later', async () => {
+    chesscom.down = true;
+    let chat = await talk(server, ['נועם', '9', 'המשתמש הוא noam1500', 'גמישים', 'רון']);
+    chat = await say(server, { id: chat.id, text: '0527771450' });
+    assert.equal(chat.done, true);
+    let [lead] = await leadsOf(server, admin, '+972527771450');
+    assert.equal(lead.chesscomUsername, 'noam1500');
+    assert.equal(lead.chesscomRating, null);
+    chesscom.down = false;
+    await say(server, { id: chat.id, text: 'תודה' });
+    [lead] = await leadsOf(server, admin, '+972527771450');
+    assert.equal(lead.chesscomRating, 950);
+    assert.equal(lead.level, 'intermediate');
+  });
 });
 
 describe('the bot without OpenAI', () => {
   let server;
   let admin;
   before(async () => {
-    server = await startServer(devEnv);
+    server = await startServer({ ...devEnv, ...chesscom.env });
     admin = await signIn(server, ADMIN);
   });
   after(async () => { await server.stop(); });
@@ -113,7 +186,8 @@ describe('the bot without OpenAI', () => {
     await setGroups(server, admin, {});
     let chat = await talk(server, ['נועה', 'בת 9']);
     assert.equal(chat.asking, 'experience');
-    assert.match(last(chat), /למשל: מתחילים מאפס[\s\S]*Chess\.com, חשוב לכתוב/);
+    assert.match(last(chat), /למשל: מתחילים מאפס[\s\S]*חשבון ב-Chess\.com, חשוב לכתוב את שם המשתמש/);
+    assert.doesNotMatch(last(chat), /אם יש דירוג/);
     chat = await say(server, { id: chat.id, text: 'משחקים קצת' });
     chat = await say(server, { id: chat.id, text: 'אמצע השבוע, אחר הצהריים' });
     assert.equal(chat.asking, 'parentName');
@@ -217,7 +291,7 @@ describe('the bot without OpenAI', () => {
     const texts = (chats) => JSON.stringify(chats);
     const before = await (await get(admin.cookie)).json();
 
-    const stopped = await talk(server, ['רוני כהן', '8', 'רוני אוהבת לשחק, ולרוני יש לוח. כתבו לי ל-a@b.com או 052-777-1234']);
+    const stopped = await talk(server, ['רוני כהן', '8', 'רוני אוהבת לשחק, ולרוני יש לוח. המשתמש שלה roni_2017. כתבו לי ל-a@b.com או 052-777-1234']);
     const waiting = await talk(server, ['ממתינה']);
     const distress = await talk(server, ['אני רוצה להתאבד', 'אולי', 'נועה']);
     age(stopped.id, 45);
@@ -231,7 +305,8 @@ describe('the bot without OpenAI', () => {
     assert.equal(chat.stoppedAt, 'availability');
     assert.equal(chat.gavePhone, false);
     assert.match(texts(chat), /\[ילד 1\] אוהבת לשחק, ול\[ילד 1\] יש לוח/);
-    assert.doesNotMatch(texts(chat), /רוני|כהן|a@b\.com|777/);
+    assert.match(texts(chat), /המשתמש שלה \[שם משתמש\]/);
+    assert.doesNotMatch(texts(chat), /רוני|כהן|a@b\.com|777|roni_2017/);
     assert.doesNotMatch(texts(chats), /ממתינה|להתאבד/, 'neither one still going nor distress');
     assert.ok(waiting.id && !texts(chats).includes(stopped.id), 'the id opens the conversation, so it stays out');
   });
@@ -290,7 +365,7 @@ describe('the bot with OpenAI', () => {
   let answer;
 
   const turn = (fields) => ({ children: [], parentName: '', phone: '', availabilityText: '', availability: [], notes: '', language: 'he', asking: 'none', reply: 'תשובה', ...fields });
-  const child = (fields) => ({ name: '', age: 0, sex: 'unknown', experience: '', level: 'unknown', ...fields });
+  const child = (fields) => ({ name: '', age: 0, sex: 'unknown', experience: '', level: 'unknown', chesscomUsername: '', ...fields });
 
   before(async () => {
     stub = createServer((req, res) => {
@@ -303,7 +378,7 @@ describe('the bot with OpenAI', () => {
       });
     });
     await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
-    server = await startServer({ ...devEnv, OPENAI_API_KEY: 'test-key', OPENAI_API_BASE: `http://127.0.0.1:${stub.address().port}` });
+    server = await startServer({ ...devEnv, ...chesscom.env, OPENAI_API_KEY: 'test-key', OPENAI_API_BASE: `http://127.0.0.1:${stub.address().port}` });
     admin = await signIn(server, ADMIN);
     await setGroups(server, admin, {});
   });
@@ -348,6 +423,33 @@ describe('the bot with OpenAI', () => {
     assert.match(last(chat), /052-777-3333/);
     assert.equal((await leadsOf(server, admin, '+972527772222')).length, 0);
     assert.equal((await leadsOf(server, admin, '+972527773333')).length, 2);
+  });
+
+  it('looks up the username OpenAI read, and lets the rating decide the level', async () => {
+    // A username alone answers the question about experience.
+    const omer = child({ name: 'עומר', age: 10, chesscomUsername: '@Noam1500' });
+    answer = turn({ children: [omer], asking: 'availability', reply: 'מתי נוח?' });
+    let chat = await say(server, { text: 'עומר בן 10, המשתמש שלו Noam1500' });
+    assert.equal(last(chat), 'מתי נוח?');
+    assert.deepEqual(calls.at(-1).body.text.format.schema.properties.children.items.required.at(-1), 'chesscomUsername');
+    // What OpenAI makes of their words never undoes the level from the rating.
+    answer = turn({ children: [{ ...omer, chesscomUsername: '', level: 'beginner' }], parentName: 'דנה', phone: '0527775555', availabilityText: 'גמישים' });
+    chat = await say(server, { id: chat.id, text: 'גמישים. דנה 0527775555' });
+    assert.equal(chat.done, true);
+    const [lead] = await leadsOf(server, admin, '+972527775555');
+    assert.equal(lead.chesscomUsername, 'Noam1500');
+    assert.equal(lead.chesscomRating, 950);
+    assert.equal(lead.level, 'intermediate');
+    assert.match(lead.notes, /ניסיון: Chess\.com: Noam1500\nדירוג ב-Chess\.com:\nRapid 950/);
+    assert.equal(chesscom.asked.filter((username) => username === 'noam1500').length >= 1, true);
+
+    // A corrected username is looked up again.
+    answer = turn({ children: [{ ...omer, chesscomUsername: 'dana_k' }], parentName: 'דנה', phone: '0527775555', availabilityText: 'גמישים', reply: 'עודכן' });
+    await say(server, { id: chat.id, text: 'טעות, המשתמש הוא dana_k' });
+    const [fixed] = await leadsOf(server, admin, '+972527775555');
+    assert.equal(fixed.chesscomUsername, 'dana_k');
+    assert.equal(fixed.chesscomRating, 1400);
+    assert.equal(fixed.level, 'advanced');
   });
 
   it('keeps the marked hours as they are, until words change them', async () => {

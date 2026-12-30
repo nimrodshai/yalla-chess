@@ -84,6 +84,14 @@ there is a phone, even if the family leaves before the end.
 When the bot asks for free hours, the page shows a week board to mark them on
 in place of the text field; answering in words works too.
 
+A student with a Chess.com account is asked for the username, not the rating.
+The server reads the rating from Chess.com's public API (`lib/chesscom.mjs`,
+no key needed), saves the username and the rating on the prospect, and lets
+the rating decide the level over the family's words. The rating is the rapid
+one, or the first of blitz, bullet and daily when rapid has fewer than 10
+games behind it; every rating found is in the prospect's notes with its number
+of games. A username Chess.com does not know is kept, with a note saying so.
+
 OpenAI (`gpt-6.1-terra`, or the model in `OPENAI_MODEL`; needs
 `OPENAI_API_KEY`) holds the conversation and reads the details out of it. Code decides the rest: whether the phone is
 valid, what is missing, and the closing message: the school is looking for a

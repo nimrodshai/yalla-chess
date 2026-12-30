@@ -46,12 +46,13 @@
     const fresh = leads.filter((lead) => !lead.seenAt);
     const seen = leads.filter((lead) => lead.seenAt);
     const table = (rows) => h('div', { class: 'table-wrap' }, h('table', { class: 'table leads-table' },
-        h('thead', null, h('tr', null, h('th', null, t('childName')), h('th', null, t('parent')), h('th', null, t('age')), h('th', null, t('level')), h('th', null, t('suggestedGroup')), h('th', null, t('date')), h('th', null, ''))),
+        h('thead', null, h('tr', null, h('th', null, t('childName')), h('th', null, t('parent')), h('th', null, t('age')), h('th', null, t('level')), h('th', null, t('rating')), h('th', null, t('suggestedGroup')), h('th', null, t('date')), h('th', null, ''))),
         h('tbody', null, rows.map((lead) => h('tr', { class: 'clickable', onclick: () => { location.hash = `#/leads/${lead.id}`; } },
           h('td', { class: 'strong' }, lead.childName || '—'),
           h('td', null, lead.parentName, h('div', { class: 'muted tiny', dir: 'ltr' }, lead.parentPhone)),
           h('td', null, lead.childAge ?? ''),
           h('td', null, lead.level ? t(`level.${lead.level}`) : '—'),
+          h('td', null, lead.chesscomRating ?? '—'),
           h('td', null, suggestionCell(lead.suggestedGroup)),
           h('td', { class: 'muted small' }, fmtDate(lead.createdAt.slice(0, 10))),
           h('td', null, h('div', { class: 'row', style: { gap: '6px', justifyContent: 'flex-end' } },
@@ -114,6 +115,7 @@
       detail(t('parentName'), lead.parentName),
       detail(t('whatsapp'), lead.parentPhone ? h('a', { href: `https://wa.me/${lead.parentPhone.replace(/\D/g, '')}`, target: '_blank', rel: 'noopener', dir: 'ltr' }, lead.parentPhone) : ''),
       detail(t('email'), lead.parentEmail),
+      detail(t('chesscomUsername'), lead.chesscomUsername ? h('a', { href: `https://www.chess.com/member/${encodeURIComponent(lead.chesscomUsername)}`, target: '_blank', rel: 'noopener', dir: 'ltr' }, lead.chesscomUsername) : ''),
       detail(t('country'), [window.VIEWS.countryName(lead.country), lead.region].filter(Boolean).join(' · ')),
       detail(t('timezone'), lead.timezone),
       detail(t('whenFree'), availabilityText(lead.availability)),
@@ -237,7 +239,7 @@
 
   // The child's own details: the first child's fields are the lead's, and
   // each further child's are read from its own block.
-  const CHILD_KEYS = ['childName', 'childAge', 'childSex', 'level', 'chesscomRating', 'lichessRating'];
+  const CHILD_KEYS = ['childName', 'childAge', 'childSex', 'level', 'chesscomUsername', 'chesscomRating', 'lichessRating'];
   const EXTRA = 'extra.';
   function childFields(c = {}, prefix = '') {
     const n = (key) => prefix + key;
@@ -246,6 +248,7 @@
       field(t('childAge'), h('input', { name: n('childAge'), type: 'number', min: 3, max: 99, value: c.childAge ?? '' })),
       field(t('sex'), enumSelect(n('childSex'), window.VOCAB.sexes, 'sex', c.childSex || '', { blank: '—' })),
       field(t('level'), enumSelect(n('level'), window.VOCAB.levels, 'level', c.level || '', { blank: '—' })),
+      field(t('chesscomUsername'), input(n('chesscomUsername'), c.chesscomUsername || '', { dir: 'ltr' })),
       field(t('rating'), h('input', { name: n('chesscomRating'), type: 'number', min: 0, max: 4000, value: c.chesscomRating ?? '', inputmode: 'numeric' })),
       field(t('lichessRating'), h('input', { name: n('lichessRating'), type: 'number', min: 0, max: 4000, value: c.lichessRating ?? '', inputmode: 'numeric' }))
     ];
